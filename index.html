@@ -250,7 +250,6 @@
       <button id="syncBtn" type="button">GitHub 同步：未连接</button>
     </span>
     <span class="fbtns">
-      <button id="pipBtn" title="在始终置顶的小窗中打开待办（桌面版 Chrome / Edge）">置顶小窗</button>
       <button id="exportBtn" title="下载当前清单的 JSON 备份文件">导出备份</button>
       <button id="importBtn" title="从 JSON 备份文件恢复">导入恢复</button>
       <button id="clear">清空已完成</button>
@@ -272,7 +271,6 @@
   var syncSeq = 0, syncInFlight = false, syncAgain = false, syncTimer = null;
   var syncUi = { state:'off', msg:'' };
   var externalPending = false;
-  var pipWin = null;
 
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
   function todayStr(){
@@ -493,7 +491,7 @@
     if(syncTimer) clearTimeout(syncTimer);
     syncTimer = setTimeout(function(){
       syncTimer = null;
-      if(document.hidden && !(pipWin && !pipWin.closed)) return;
+      if(document.hidden) return;
       if(isEditingList()){ scheduleSync(1500); return; }
       syncNow(false);
     }, typeof delay === 'number' ? delay : 1500);
@@ -888,107 +886,6 @@
     var done = live.filter(function(i){return i.done;}).length;
     document.getElementById('count').textContent = '已完成 '+done+' / 共 '+live.length;
     document.getElementById('bar').style.width = (live.length ? done/live.length*100 : 0)+'%';
-    renderPip();
-  }
-  function renderPip(){
-    if(!pipWin || pipWin.closed) return;
-    var doc = pipWin.document;
-    var listEl = doc.getElementById('pipList');
-    if(!listEl) return;
-    var live = items.filter(function(it){ return !it.deleted && !it.removedAt; });
-    live.sort(function(a,b){
-      if(a.done !== b.done) return a.done ? 1 : -1;
-      if(!a.done && !!a.star !== !!b.star) return a.star ? -1 : 1;
-      return byOrder(a,b);
-    });
-    listEl.innerHTML = live.map(function(it){
-      var meta = '';
-      if(it.tag) meta += '<span class="pip-tag">#'+esc(it.tag)+'</span>';
-      if(it.due){
-        var d = dueInfo(it.due);
-        if(d) meta += '<span class="pip-due '+d.state+'">'+d.label+(d.diff<0?' · 逾期':'')+'</span>';
-      }
-      return '<li class="'+(it.done?'done':'')+'" data-id="'+esc(it.id)+'">'+
-             '<button type="button" class="pip-check" title="'+(it.done?'标记未完成':'标记已完成')+'"></button>'+
-             '<span class="pip-txt">'+esc(it.text)+'</span>'+meta+
-             '<button type="button" class="pip-del" title="删除">&times;</button>'+
-             '</li>';
-    }).join('');
-    var done = live.filter(function(it){ return it.done; }).length;
-    doc.getElementById('pipCount').textContent = '已完成 '+done+' / 共 '+live.length;
-    doc.getElementById('pipBar').style.width = (live.length ? done/live.length*100 : 0)+'%';
-    doc.getElementById('pipEmpty').hidden = live.length > 0;
-  }
-  var PIP_HTML = '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>待办清单 · 置顶小窗</title><style>'+
-    'body{margin:0;padding:12px;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;background:#fff;color:#1f2329;font-size:13px;}'+
-    '.pip-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;}'+
-    '#pipCount{font-size:11px;color:#8b919c;}'+
-    '.pip-bar{height:3px;background:#e8eaee;border-radius:3px;overflow:hidden;margin-bottom:10px;}'+
-    '#pipBar{display:block;height:100%;width:0;background:#3b6ef5;transition:width .2s;}'+
-    '.pip-add{display:flex;gap:6px;margin-bottom:8px;}'+
-    '#pipNew{flex:1;min-width:0;padding:7px 9px;font-size:13px;border:1px solid #e8eaee;border-radius:6px;outline:none;color:#1f2329;}'+
-    '#pipNew:focus{border-color:#3b6ef5;}'+
-    '#pipAddBtn{padding:0 12px;font-size:13px;border:none;border-radius:6px;background:#3b6ef5;color:#fff;cursor:pointer;white-space:nowrap;}'+
-    '#pipList{list-style:none;margin:0;padding:0;}'+
-    '#pipList li{display:flex;align-items:center;gap:8px;padding:8px 2px;border-bottom:1px solid #e8eaee;}'+
-    '#pipList li:last-child{border-bottom:none;}'+
-    '.pip-check{width:18px;height:18px;border-radius:50%;border:1.5px solid #cfd4dc;background:#fff;cursor:pointer;position:relative;flex:none;padding:0;}'+
-    'li.done .pip-check{background:#3b6ef5;border-color:#3b6ef5;}'+
-    'li.done .pip-check::after{content:"";position:absolute;left:5px;top:2px;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);}'+
-    '.pip-txt{flex:1;min-width:0;word-break:break-word;line-height:1.4;}'+
-    'li.done .pip-txt{color:#b7bdc7;text-decoration:line-through;}'+
-    '.pip-tag{font-size:10px;color:#3b6ef5;background:#eef3ff;padding:1px 5px;border-radius:3px;white-space:nowrap;}'+
-    '.pip-due{font-size:10px;color:#8b919c;white-space:nowrap;}'+
-    '.pip-due.soon{color:#e08a2b;}'+
-    '.pip-due.overdue{color:#e05a5a;}'+
-    '.pip-del{flex:none;border:none;background:none;color:#c9ced6;font-size:16px;line-height:1;cursor:pointer;padding:2px 4px;}'+
-    '.pip-del:hover{color:#e05a5a;}'+
-    '#pipEmpty{text-align:center;color:#8b919c;font-size:12px;padding:24px 0;}'+
-    '#pipEmpty[hidden]{display:none;}'+
-    '</style></head><body>'+
-    '<div class="pip-head"><strong>待办清单</strong><span id="pipCount"></span></div>'+
-    '<div class="pip-bar"><i id="pipBar"></i></div>'+
-    '<div class="pip-add"><input id="pipNew" type="text" placeholder="添加待办，回车保存…" autocomplete="off"><button id="pipAddBtn" type="button">添加</button></div>'+
-    '<ul id="pipList"></ul><div id="pipEmpty" hidden>暂无待办</div>'+
-    '</body></html>';
-  async function openPip(){
-    if(!('documentPictureInPicture' in window)){
-      alert('当前浏览器不支持置顶小窗，请使用桌面版 Chrome 或 Edge 打开。');
-      return;
-    }
-    if(pipWin && !pipWin.closed){ pipWin.focus(); return; }
-    var pipWindow;
-    try{
-      pipWindow = await window.documentPictureInPicture.requestWindow({ width: 320, height: 440 });
-    }catch(e){ return; }
-    pipWin = pipWindow;
-    var doc = pipWindow.document;
-    doc.open();
-    doc.write(PIP_HTML);
-    doc.close();
-    var newInput = doc.getElementById('pipNew');
-    var addBtn = doc.getElementById('pipAddBtn');
-    addBtn.onclick = function(){
-      if(add(newInput.value)){ newInput.value = ''; newInput.focus(); }
-    };
-    newInput.addEventListener('keydown', function(e){
-      if(e.isComposing || e.keyCode === 229) return;
-      if(e.key === 'Enter') addBtn.click();
-    });
-    doc.getElementById('pipList').addEventListener('click', function(e){
-      var li = e.target.closest('li'); if(!li) return;
-      var idx = find(li.dataset.id); if(idx < 0) return;
-      var it = items[idx];
-      if(e.target.classList.contains('pip-check')){
-        it.done = !it.done; touch(it); save(); render();
-      } else if(e.target.classList.contains('pip-del')){
-        softDelete(it); save(); render();
-        showUndo([it.id], '已移到「已删除」· '+clip(it.text));
-      }
-    });
-    pipWindow.addEventListener('pagehide', function(){ pipWin = null; });
-    renderPip();
-    newInput.focus();
   }
   function add(raw){
     raw = (raw||'').trim();
@@ -1186,7 +1083,6 @@
     });
   });
 
-  document.getElementById('pipBtn').onclick = openPip;
   document.getElementById('exportBtn').onclick = exportJSON;
   var importFile = document.getElementById('importFile');
   document.getElementById('importBtn').onclick = function(){
@@ -1261,7 +1157,7 @@
   render();
   paintSyncUi();
   setInterval(function(){
-    if(!syncState.token || (document.hidden && !(pipWin && !pipWin.closed)) || isEditingList()) return;
+    if(!syncState.token || document.hidden || isEditingList()) return;
     if(navigator.onLine === false){
       if(syncState.dirty) setSyncUi('offline', '当前离线，联网后会自动同步。');
       return;
