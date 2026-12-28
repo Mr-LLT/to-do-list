@@ -813,10 +813,14 @@
                       : '这里空空的，添加一条吧';
     empty.hidden = has;
   }
+  function todayLabel(){
+    var d = new Date();
+    return (d.getMonth()+1)+'/'+d.getDate();
+  }
   function renderView(){
     var opts = [
       {v:'all',   label:'全部分组', title:'显示全部条目'},
-      {v:'today', label:'今日',     title:'今天到期或已逾期、尚未完成的条目'},
+      {v:'today', label:'今日 '+todayLabel(), title:'当前日期 '+todayLabel()+'：今天到期或已逾期、尚未完成的条目'},
       {v:'other', label:'其他',     title:'今日之外的其余条目'}
     ];
     var bar = document.getElementById('viewbar');
