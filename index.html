@@ -1,0 +1,1119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>待办清单</title>
+<style>
+  :root{
+    --bg:#f7f8fa; --card:#ffffff; --line:#e8eaee;
+    --text:#1f2329; --muted:#8b919c;
+    --accent:#3b6ef5; --accent-soft:#eef3ff;
+    --done:#b7bdc7; --danger:#e05a5a; --warn:#e08a2b;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;padding:44px 20px 60px;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:620px;margin:0 auto;}
+  header{margin-bottom:22px;}
+  h1{font-size:24px;font-weight:600;margin:0 0 6px;letter-spacing:.5px;}
+  .sub{font-size:13px;color:var(--muted);}
+  .progress{margin-top:14px;height:4px;border-radius:4px;background:var(--line);overflow:hidden;}
+  .progress > i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s ease;}
+  .count{margin-top:8px;font-size:12px;color:var(--muted);}
+
+  .add{display:flex;gap:8px;margin-bottom:14px;}
+  .add input[type=text]{
+    flex:1;min-width:0;padding:11px 14px;font-size:14px;
+    border:1px solid var(--line);border-radius:8px;background:var(--card);
+    color:var(--text);outline:none;transition:border-color .15s;
+  }
+  .add input[type=text]:focus{border-color:var(--accent);}
+  .add input::placeholder{color:var(--muted);}
+  .add input[type=date]{
+    width:132px;flex:none;padding:10px 8px;font-size:12px;color:var(--muted);
+    border:1px solid var(--line);border-radius:8px;background:var(--card);outline:none;
+    cursor:pointer;
+  }
+  .add input[type=date]:focus{border-color:var(--accent);}
+  .add button{
+    padding:0 18px;font-size:14px;border:none;border-radius:8px;
+    background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap;
+  }
+  .add button:hover{background:#2f5fe0;}
+  .hint{font-size:11px;color:var(--muted);margin:-6px 0 14px;}
+
+  .tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);}
+  .tabs button{
+    background:none;border:none;padding:8px 0 10px;font-size:13px;color:var(--muted);
+    cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px;
+  }
+  .tabs button.on{color:var(--accent);border-bottom-color:var(--accent);font-weight:600;}
+  .viewbar{display:flex;flex-wrap:wrap;gap:6px;padding:12px 0 4px;}
+  .viewbar button{
+    border:1px solid var(--line);background:var(--card);color:var(--muted);
+    font-size:11px;padding:3px 9px;border-radius:20px;cursor:pointer;
+  }
+  .viewbar button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
+  .viewbar.off{opacity:.4;pointer-events:none;}
+  .restore{
+    flex:none;border:none;background:none;color:var(--accent);font-size:12px;
+    cursor:pointer;padding:2px 6px;
+  }
+  .restore:hover{text-decoration:underline;}
+  li.trashed .txt{color:var(--done);text-decoration:line-through;}
+  li.trashed .meta{opacity:.55;}
+  li.trashed .check{border-color:#e0e3e8;cursor:default;}
+
+  ul{list-style:none;margin:6px 0 0;padding:0;}
+  li{display:flex;align-items:center;gap:10px;padding:12px 6px;border-bottom:1px solid var(--line);}
+  li:last-child{border-bottom:none;}
+  .check{
+    width:18px;height:18px;flex:none;border:1.5px solid #cfd4dc;border-radius:50%;
+    cursor:pointer;position:relative;transition:.15s;
+  }
+  .check:hover{border-color:var(--accent);}
+  li.done .check{background:var(--accent);border-color:var(--accent);}
+  li.done .check::after{
+    content:"";position:absolute;left:5px;top:2px;width:4px;height:8px;
+    border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg);
+  }
+  .txt{flex:1;min-width:0;font-size:14px;line-height:1.5;word-break:break-word;cursor:text;}
+  li.done .txt{color:var(--done);text-decoration:line-through;}
+  .txt input{width:100%;font:inherit;padding:3px 6px;border:1px solid var(--accent);border-radius:4px;outline:none;color:var(--text);}
+  .meta{display:flex;flex:none;gap:6px;align-items:center;}
+  .tag{font-size:11px;color:var(--accent);background:var(--accent-soft);padding:2px 7px;border-radius:4px;}
+  .due{font-size:11px;color:var(--muted);padding:2px 6px;border-radius:4px;border:1px solid var(--line);white-space:nowrap;}
+  .due.soon{color:var(--warn);border-color:#f2d9b6;background:#fff8ee;}
+  .due.overdue{color:var(--danger);border-color:#f2c9c9;background:#fff2f2;}
+  .tag,.due{display:inline-flex;align-items:center;gap:3px;}
+  .chip-x{
+    border:none;background:none;padding:0;margin:0;color:inherit;opacity:.55;
+    font:inherit;line-height:1;cursor:pointer;
+  }
+  .chip-x:hover{opacity:1;}
+  .star{
+    flex:none;border:none;background:none;color:#c9ced6;font-size:16px;line-height:1;
+    cursor:pointer;padding:2px 3px;opacity:0;transition:.15s;
+  }
+  li:hover .star, .star.on{opacity:1;}
+  .star.on{color:#f0a92b;}
+  .star:hover{color:#f0a92b;}
+  .del{
+    flex:none;border:none;background:none;color:#c9ced6;font-size:18px;line-height:1;
+    cursor:pointer;padding:2px 3px;opacity:0;transition:.15s;
+  }
+  li:hover .del{opacity:1;}
+  .del:hover{color:var(--danger);}
+  li.starred .txt{font-weight:500;}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px;}
+
+  #undo{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    margin-top:12px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;
+    background:var(--accent-soft);font-size:13px;color:var(--text);
+  }
+  #undo[hidden]{display:none;}
+  #undo button{
+    flex:none;border:none;background:none;color:var(--accent);font-size:13px;
+    font-weight:600;cursor:pointer;padding:2px 6px;
+  }
+  #undo button:hover{text-decoration:underline;}
+  .empty{text-align:center;color:var(--muted);font-size:13px;padding:36px 0;}
+  #dataWarn{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
+    margin:0 0 14px;padding:10px 12px;border:1px solid #f2c9c9;border-radius:8px;
+    background:#fff2f2;color:#b03b3b;font-size:12px;line-height:1.6;
+  }
+  #dataWarn[hidden]{display:none;}
+  #dataWarn button{
+    flex:none;border:1px solid #f2c9c9;border-radius:6px;background:#fff;
+    color:var(--danger);font-size:12px;padding:4px 10px;cursor:pointer;
+  }
+  #dataWarn button:hover{border-color:var(--danger);}
+  #syncPanel{
+    margin-top:14px;padding:14px;border:1px solid var(--line);border-radius:8px;
+    background:var(--card);font-size:12px;color:var(--text);
+  }
+  #syncPanel[hidden]{display:none;}
+  .sync-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px;font-size:13px;}
+  #syncSummary{color:var(--muted);font-size:11px;text-align:right;}
+  .sync-tip{margin:0 0 10px;color:var(--muted);font-size:11px;line-height:1.7;}
+  .sync-tip a{color:var(--accent);}
+  .sync-row{display:flex;gap:8px;flex-wrap:wrap;}
+  #syncToken{
+    flex:1;min-width:0;padding:8px 10px;font-size:12px;color:var(--text);
+    border:1px solid var(--line);border-radius:6px;outline:none;background:#fff;
+  }
+  #syncToken:focus{border-color:var(--accent);}
+  .sync-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center;}
+  .sync-actions button{
+    border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--text);
+    font-size:12px;padding:6px 10px;cursor:pointer;
+  }
+  .sync-actions button:hover{border-color:var(--accent);color:var(--accent);}
+  .sync-actions button:disabled{opacity:.45;cursor:default;}
+  .sync-actions button.sync-primary{background:var(--accent);border-color:var(--accent);color:#fff;}
+  .sync-actions button.sync-primary:hover{background:#2f5fe0;color:#fff;}
+  #syncMsg{margin-top:8px;font-size:11px;line-height:1.6;color:var(--muted);}
+  #syncMsg[hidden]{display:none;}
+  #syncMsg.ok{color:#2e9b63;}
+  #syncMsg.err{color:var(--danger);}
+  footer{
+    display:flex;justify-content:space-between;align-items:center;gap:12px;
+    margin-top:18px;font-size:12px;color:var(--muted);flex-wrap:wrap;
+  }
+  footer .foot-info{display:flex;flex-direction:column;align-items:flex-start;gap:2px;}
+  footer #syncBtn{padding:0;font-size:11px;}
+  footer #syncBtn.ok{color:#2e9b63;}
+  footer #syncBtn.warn{color:var(--warn);}
+  footer #syncBtn.err{color:var(--danger);}
+  .fbtns{display:flex;gap:12px;flex-wrap:wrap;}
+  footer button{background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px 0;}
+  footer button:hover{color:var(--accent);}
+  footer #clear:hover{color:var(--danger);}
+  @media (max-width:520px){
+    .add{flex-wrap:wrap;}
+    .add input[type=text]{flex-basis:100%;}
+    .add input[type=date]{flex:1;width:auto;}
+  }
+  @media (hover:none){
+    .star,.del{opacity:1;padding:7px 9px;font-size:18px;}
+    .viewbar button{padding:6px 11px;}
+    .chip-x{padding:4px 5px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>待办清单</h1>
+    <div class="sub" id="today"></div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="count" id="count"></div>
+  </header>
+
+  <div class="add">
+    <input id="new" type="text" placeholder="写点什么，回车添加…" autocomplete="off">
+    <input id="due" type="date" title="截止日期（可选）">
+    <button id="addBtn">添加</button>
+  </div>
+  <div class="hint">支持 #分组 前缀或后缀、!2026-12-31 指定截止日；也可直接用右侧日期框。双击文字可编辑，编辑时同样可用 #分组 / !日期 补结构；点击分组或日期标签上的 × 可移除。删除的条目会进「已删除」，可恢复或彻底删除。</div>
+  <div id="dataWarn" hidden></div>
+
+  <div class="tabs" id="tabs">
+    <button data-f="all" class="on">全部</button>
+    <button data-f="active">未完成</button>
+    <button data-f="done">已完成</button>
+    <button data-f="trash">已删除</button>
+  </div>
+  <div class="viewbar" id="viewbar"></div>
+
+  <ul id="list"></ul>
+  <div class="empty" id="empty" hidden>这里空空的，添加一条吧</div>
+
+  <div id="undo" hidden>
+    <span id="undoText"></span>
+    <button id="undoBtn">撤销</button>
+  </div>
+
+  <div id="syncPanel" hidden>
+    <div class="sync-head">
+      <strong>GitHub 同步</strong>
+      <span id="syncSummary"></span>
+    </div>
+    <p class="sync-tip">数据保存在你的私有 GitHub Gist 中。需要 <a href="https://github.com/settings/tokens/new?scopes=gist&description=TodoList" target="_blank" rel="noopener">Classic Token（仅勾选 gist 权限）</a>；Token 只保存在当前浏览器，请勿在公共设备上使用。</p>
+    <div class="sync-row">
+      <input id="syncToken" type="password" placeholder="粘贴 Classic Token（ghp_…）" autocomplete="off">
+    </div>
+    <div class="sync-actions">
+      <button id="syncConnect" class="sync-primary" type="button">保存并同步</button>
+      <button id="syncNowBtn" type="button">立即同步</button>
+      <button id="syncDisconnect" type="button">断开连接</button>
+      <button id="syncClose" type="button">关闭</button>
+    </div>
+    <div id="syncMsg" hidden></div>
+  </div>
+
+  <footer>
+    <span class="foot-info">
+      <span id="footNote">自动保存在本机浏览器</span>
+      <button id="syncBtn" type="button">GitHub 同步：未连接</button>
+    </span>
+    <span class="fbtns">
+      <button id="exportBtn" title="下载当前清单的 JSON 备份文件">导出备份</button>
+      <button id="importBtn" title="从 JSON 备份文件恢复">导入恢复</button>
+      <button id="clear">清空已完成</button>
+      <input id="importFile" type="file" accept=".json,application/json" hidden>
+    </span>
+  </footer>
+</div>
+
+<script>
+(function(){
+  var KEY = 'workbuddy-todo-v1';
+  var SYNC_KEY = 'workbuddy-todo-sync-v1';
+  var GIST_FILE = 'todo-data.json';
+  var GIST_DESC = 'workbuddy-todo sync data (auto-generated)';
+  var API = 'https://api.github.com';
+  var items = [], filter = 'all', view = 'all';
+  var undoState = null, undoTimer = null;
+  var syncState = { token:'', gistId:'', lastSyncAt:0, dirty:false };
+  var syncSeq = 0, syncInFlight = false, syncAgain = false, syncTimer = null;
+  var syncUi = { state:'off', msg:'' };
+
+  function pad(n){ return n < 10 ? '0'+n : ''+n; }
+  function todayStr(){
+    var d = new Date();
+    return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  }
+  function seed(){ return []; }
+  function newId(){
+    if(window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+    return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2,10);
+  }
+  function touch(it){ it.updatedAt = Date.now(); }
+  var corruptRaw = null;
+  var CORRUPT_KEY = KEY + '.corrupt';
+  var footNote = document.getElementById('footNote');
+  var footDefault = footNote.textContent;
+  var footTimer = null;
+
+  function flashFoot(msg){
+    footNote.textContent = msg;
+    if(footTimer) clearTimeout(footTimer);
+    footTimer = setTimeout(function(){ footNote.textContent = footDefault; }, 4000);
+  }
+  function cleanList(arr){
+    var out = [], dropped = 0, seen = Object.create(null);
+    arr.forEach(function(it){
+      if(!it || typeof it !== 'object'){ dropped++; return; }
+      var text = (typeof it.text === 'string') ? it.text
+               : (typeof it.text === 'number' ? String(it.text) : '');
+      if(!text.trim()){ dropped++; return; }
+      var idOk = (typeof it.id === 'number' && isFinite(it.id)) ||
+                 (typeof it.id === 'string' && /^[A-Za-z0-9_.-]+$/.test(it.id));
+      var id = idOk ? it.id : '';
+      if(id === '' || seen[String(id)]) id = newId();
+      seen[String(id)] = true;
+      var createdAt = 0;
+      if(typeof it.createdAt === 'number' && isFinite(it.createdAt) && it.createdAt > 0) createdAt = it.createdAt;
+      else if(typeof it.id === 'number' && isFinite(it.id) && it.id > 0) createdAt = it.id;
+      var updatedAt = (typeof it.updatedAt === 'number' && isFinite(it.updatedAt) && it.updatedAt > 0) ? it.updatedAt : 0;
+      var removedAt = (typeof it.removedAt === 'number' && isFinite(it.removedAt) && it.removedAt > 0) ? it.removedAt : 0;
+      out.push({
+        id:id, text:text, done:!!it.done, star:!!it.star,
+        tag:(typeof it.tag === 'string' ? it.tag : ''),
+        due:(typeof it.due === 'string' ? it.due : ''),
+        deleted:!!it.deleted,
+        deletedAt:(typeof it.deletedAt === 'number' && isFinite(it.deletedAt) ? it.deletedAt : 0),
+        createdAt:createdAt,
+        updatedAt:updatedAt,
+        removedAt:removedAt
+      });
+    });
+    return { items:out, dropped:dropped };
+  }
+  function backupCorrupt(raw){
+    try{ localStorage.setItem(CORRUPT_KEY, raw); return true; }
+    catch(e){ return false; }
+  }
+  function warnCorrupt(msg){
+    var box = document.getElementById('dataWarn');
+    box.textContent = '';
+    var span = document.createElement('span');
+    span.textContent = msg;
+    box.appendChild(span);
+    if(corruptRaw !== null){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = '导出原始数据';
+      btn.onclick = exportRawBackup;
+      box.appendChild(btn);
+    }
+    box.hidden = false;
+  }
+  function load(){
+    corruptRaw = null;
+    var raw;
+    try{ raw = localStorage.getItem(KEY); }
+    catch(e){
+      items = seed();
+      warnCorrupt('无法访问浏览器本地存储，待办不会自动保存，请及时使用「导出备份」。');
+      return;
+    }
+    if(raw === null){ items = seed(); return; }
+    try{
+      var parsed = JSON.parse(raw);
+      if(!Array.isArray(parsed)) throw new Error('数据格式不正确');
+      var res = cleanList(parsed);
+      items = res.items;
+      if(res.dropped > 0){
+        corruptRaw = raw;
+        var saved = backupCorrupt(raw);
+        warnCorrupt('读取本机数据时有 '+res.dropped+' 条格式异常已忽略，其余 '+items.length+' 条正常显示。原始内容'+(saved ? '已另存为备份' : '仅在当前页面暂存')+'，不会被自动覆盖。');
+      }
+    }catch(e){
+      items = [];
+      corruptRaw = raw;
+      var ok = backupCorrupt(raw);
+      warnCorrupt('读取本机待办数据失败，原始内容'+(ok ? '已另存为备份' : '仅在当前页面暂存')+'，不会被自动覆盖。可先导出原始数据，或点击「导入恢复」导入之前的 JSON 备份；继续添加待办会写入新的本地数据。');
+    }
+  }
+  function writeLocal(){
+    try{ localStorage.setItem(KEY, JSON.stringify(items)); return true; }
+    catch(e){ alert('保存失败：浏览器本地存储不可用，本次改动可能不会保留。'); return false; }
+  }
+  function save(){
+    var ok = writeLocal();
+    if(ok) markDirty();
+    return ok;
+  }
+  function stamp(){
+    var d = new Date();
+    return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'-'+pad(d.getHours())+pad(d.getMinutes());
+  }
+  function download(filename, content, mime){
+    var blob = new Blob([content], {type:mime});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
+  }
+  function exportJSON(){
+    var payload = { app:'workbuddy-todo', version:2, exportedAt:new Date().toISOString(), items:items };
+    download('待办清单-备份-'+stamp()+'.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    var count = items.filter(function(it){ return !it.removedAt; }).length;
+    flashFoot('已导出 '+count+' 条（含回收站）');
+  }
+  function exportRawBackup(){
+    if(corruptRaw === null) return;
+    download('待办清单-原始数据-'+stamp()+'.txt', corruptRaw, 'text/plain;charset=utf-8');
+  }
+  function importText(text){
+    var data = JSON.parse(String(text||'').replace(/^\uFEFF/,''));
+    var arr = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
+    if(!arr) throw new Error('格式不正确');
+    return arr;
+  }
+  function doImport(text){
+    var arr;
+    try{ arr = importText(text); }
+    catch(e){ alert('导入失败：这不是有效的待办 JSON 备份文件。'); return; }
+    var res = cleanList(arr);
+    if(arr.length > 0 && res.items.length === 0){
+      alert('导入失败：文件中没有可用的待办数据。');
+      return;
+    }
+    var visible = res.items.filter(function(it){ return !it.removedAt; });
+    var total = visible.length;
+    var live = visible.filter(function(it){ return !it.deleted; }).length;
+    var curTotal = items.filter(function(it){ return !it.removedAt; }).length;
+    var msg = '将用导入的 '+total+' 条数据（正常 '+live+' 条、回收站 '+(total-live)+' 条）覆盖当前 '+curTotal+' 条数据';
+    if(res.dropped) msg += '，并忽略 '+res.dropped+' 条格式异常的记录';
+    if(syncState.token) msg += '。注意：当前已开启 GitHub 同步，导入内容会作为最新修改同步到云端，云端独有的条目仍会保留';
+    msg += '，是否继续？';
+    if(!confirm(msg)) return;
+    var now = Date.now();
+    res.items.forEach(function(it){ it.updatedAt = now; });
+    items = sortItems(res.items);
+    save();
+    clearUndo();
+    filter = 'all'; view = 'all';
+    document.querySelectorAll('.tabs button').forEach(function(b){
+      b.classList.toggle('on', b.dataset.f === 'all');
+    });
+    document.getElementById('dataWarn').hidden = true;
+    render();
+    flashFoot('已导入 '+total+' 条待办');
+  }
+
+  // ---------- GitHub Gist 同步 ----------
+  function loadSyncState(){
+    try{
+      var raw = localStorage.getItem(SYNC_KEY);
+      if(!raw) return;
+      var s = JSON.parse(raw);
+      if(!s || typeof s !== 'object') return;
+      if(typeof s.token === 'string') syncState.token = s.token;
+      if(typeof s.gistId === 'string') syncState.gistId = s.gistId;
+      if(typeof s.lastSyncAt === 'number' && isFinite(s.lastSyncAt)) syncState.lastSyncAt = s.lastSyncAt;
+      syncState.dirty = !!s.dirty;
+    }catch(e){}
+  }
+  function saveSyncState(){
+    try{ localStorage.setItem(SYNC_KEY, JSON.stringify(syncState)); }catch(e){}
+  }
+  function markDirty(){
+    syncSeq++;
+    if(syncState.token){
+      syncState.dirty = true;
+      syncUi.state = 'dirty';
+      syncUi.msg = '';
+      saveSyncState();
+      scheduleSync(1200);
+    }
+    paintSyncUi();
+  }
+  function scheduleSync(delay){
+    if(!syncState.token) return;
+    if(syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(function(){
+      syncTimer = null;
+      if(document.hidden) return;
+      if(isEditingList()){ scheduleSync(1500); return; }
+      syncNow(false);
+    }, typeof delay === 'number' ? delay : 1500);
+  }
+  function isEditingList(){
+    return !!document.querySelector('#list .txt input');
+  }
+  function shortTime(ts){
+    var d = new Date(ts);
+    return pad(d.getHours())+':'+pad(d.getMinutes());
+  }
+  function paintSyncUi(){
+    var btn = document.getElementById('syncBtn');
+    var summary = document.getElementById('syncSummary');
+    var msgEl = document.getElementById('syncMsg');
+    var connected = !!syncState.token;
+    var label, cls='', sum;
+    if(!connected){
+      label='GitHub 同步：未连接';
+      sum='未连接（数据只保存在本机）';
+    } else if(syncUi.state === 'syncing'){
+      label='GitHub 同步：同步中…'; sum='正在与 GitHub 同步…';
+    } else if(syncUi.state === 'error'){
+      label='GitHub 同步：同步失败'; cls='err'; sum='最近一次同步失败';
+    } else if(syncUi.state === 'offline'){
+      label='GitHub 同步：离线待同步'; cls='warn'; sum='当前离线，联网后自动同步';
+    } else if(syncUi.state === 'dirty' || syncState.dirty){
+      label='GitHub 同步：待同步'; cls='warn'; sum='有本地修改等待同步';
+    } else {
+      label='GitHub 同步：已同步'; cls='ok';
+      sum='已连接' + (syncState.gistId ? ' · Gist '+syncState.gistId.slice(0,8) : '') +
+          (syncState.lastSyncAt ? ' · 上次 '+shortTime(syncState.lastSyncAt) : '');
+    }
+    btn.textContent = label;
+    btn.className = cls;
+    summary.textContent = sum;
+    if(syncUi.msg){
+      msgEl.textContent = syncUi.msg;
+      msgEl.className = syncUi.state === 'error' ? 'err' : (syncUi.state === 'ok' ? 'ok' : '');
+      msgEl.hidden = false;
+    } else {
+      msgEl.textContent = '';
+      msgEl.hidden = true;
+    }
+    document.getElementById('syncNowBtn').disabled = !connected || syncInFlight;
+    document.getElementById('syncDisconnect').disabled = !connected;
+    document.getElementById('syncConnect').disabled = syncInFlight;
+    document.getElementById('syncToken').placeholder = connected
+      ? '粘贴新 Token 可更换（留空沿用已保存的）'
+      : '粘贴 Classic Token（ghp_…）';
+  }
+  function setSyncUi(state, msg){
+    if(state) syncUi.state = state;
+    if(typeof msg === 'string') syncUi.msg = msg;
+    paintSyncUi();
+  }
+  function openSyncPanel(){
+    document.getElementById('syncPanel').hidden = false;
+    paintSyncUi();
+  }
+  function syncError(message, props){
+    var e = new Error(message);
+    if(props) for(var k in props) e[k] = props[k];
+    return e;
+  }
+  async function ghFetch(url, options){
+    var opts = options || {};
+    var headers = Object.assign({
+      'Authorization':'Bearer '+syncState.token,
+      'Accept':'application/vnd.github+json',
+      'X-GitHub-Api-Version':'2022-11-28'
+    }, opts.headers || {});
+    var res;
+    try{
+      res = await fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body });
+    }catch(e){
+      throw syncError('网络请求失败', {network:true});
+    }
+    if(!res.ok){
+      var apiMsg = '';
+      try{ var data = await res.json(); if(data && data.message) apiMsg = data.message; }catch(_){}
+      throw syncError(apiMsg || ('HTTP '+res.status), {status:res.status, apiMessage:apiMsg});
+    }
+    return res.json();
+  }
+  async function fetchGistItems(gid){
+    var gist = await ghFetch(API + '/gists/' + encodeURIComponent(gid));
+    var file = gist && gist.files && gist.files[GIST_FILE];
+    if(!file) throw syncError('云端缺少数据文件', {userMessage:'云端 Gist 中缺少 '+GIST_FILE+'，已暂停同步以避免误覆盖。'});
+    if(file.truncated) throw syncError('云端文件过大', {userMessage:'云端数据超过 GitHub API 的返回上限，暂不支持同步。'});
+    var doc;
+    try{ doc = JSON.parse(file.content || ''); }
+    catch(e){ throw syncError('云端 JSON 无效', {userMessage:'云端数据不是有效的 JSON，已暂停同步以避免覆盖。'}); }
+    var arr = Array.isArray(doc) ? doc : (doc && Array.isArray(doc.items) ? doc.items : null);
+    if(!arr) throw syncError('云端格式不正确', {userMessage:'云端数据格式不正确，已暂停同步以避免覆盖。'});
+    var cleaned = cleanList(arr);
+    if(cleaned.dropped > 0){
+      throw syncError('云端含异常条目', {userMessage:'云端数据中有 '+cleaned.dropped+' 条格式异常的记录，已暂停同步以避免覆盖。'});
+    }
+    return sortItems(cleaned.items);
+  }
+  async function findGistId(){
+    for(var page=1; page<=3; page++){
+      var list = await ghFetch(API + '/gists?per_page=100&page=' + page);
+      if(!Array.isArray(list) || !list.length) return '';
+      for(var i=0;i<list.length;i++){
+        var g = list[i];
+        if(g && g.description === GIST_DESC && g.files && g.files[GIST_FILE]) return g.id;
+      }
+      if(list.length < 100) return '';
+    }
+    return '';
+  }
+  function gistContent(list){
+    return JSON.stringify({
+      app:'workbuddy-todo', version:2,
+      updatedAt:new Date().toISOString(), items:list
+    }, null, 2);
+  }
+  async function createGist(list){
+    var files = {};
+    files[GIST_FILE] = { content: gistContent(list) };
+    var gist = await ghFetch(API + '/gists', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ description:GIST_DESC, public:false, files:files })
+    });
+    if(!gist || !gist.id) throw syncError('创建 Gist 未返回 ID');
+    return gist.id;
+  }
+  async function updateGist(gid, list){
+    var files = {};
+    files[GIST_FILE] = { content: gistContent(list) };
+    var gist = await ghFetch(API + '/gists/' + encodeURIComponent(gid), {
+      method:'PATCH',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ files:files })
+    });
+    return (gist && gist.id) || gid;
+  }
+  function byOrder(a, b){
+    var ca = a.createdAt || 0, cb = b.createdAt || 0;
+    if(ca !== cb) return cb - ca;
+    var ia = String(a.id), ib = String(b.id);
+    return ia < ib ? -1 : ia > ib ? 1 : 0;
+  }
+  function sortItems(arr){
+    return arr.slice().sort(byOrder);
+  }
+  function mergeItems(local, remote){
+    var map = Object.create(null);
+    remote.forEach(function(it){ map[String(it.id)] = it; });
+    local.forEach(function(it){
+      var k = String(it.id);
+      var cur = map[k];
+      if(!cur || (it.updatedAt || 0) >= (cur.updatedAt || 0)) map[k] = it;
+    });
+    return sortItems(Object.keys(map).map(function(k){ return map[k]; }));
+  }
+  async function syncNow(manual){
+    if(!syncState.token){
+      if(manual){ openSyncPanel(); setSyncUi('off', '请先填写 GitHub Classic Token。'); }
+      return;
+    }
+    if(navigator.onLine === false){
+      setSyncUi('offline', '当前处于离线状态，联网后会自动同步。');
+      return;
+    }
+    if(syncInFlight){ syncAgain = true; return; }
+    if(isEditingList()){
+      scheduleSync(1500);
+      return;
+    }
+    syncInFlight = true;
+    syncAgain = false;
+    var startSeq = syncSeq;
+    if(manual || syncState.dirty) setSyncUi('syncing', manual ? '正在连接 GitHub…' : '');
+    var gid = syncState.gistId;
+    try{
+      var remote = null;
+      if(gid){
+        try{
+          remote = await fetchGistItems(gid);
+        }catch(err){
+          if(err.status === 404){ gid = ''; remote = null; }
+          else throw err;
+        }
+      }
+      if(!gid){
+        var found = await findGistId();
+        if(found){
+          gid = found;
+          remote = await fetchGistItems(gid);
+        }
+      }
+      if(isEditingList()){
+        syncAgain = true;
+        if(syncUi.state === 'syncing') syncUi.state = syncState.dirty ? 'dirty' : 'ok';
+        return;
+      }
+      if(remote === null){
+        var localList = sortItems(cleanList(items).items);
+        gid = await createGist(localList);
+        syncState.gistId = gid;
+        syncState.lastSyncAt = Date.now();
+        syncState.dirty = syncSeq !== startSeq;
+        saveSyncState();
+        setSyncUi(syncState.dirty ? 'dirty' : 'ok', '已创建私有 Gist 并上传当前数据。');
+        return;
+      }
+      var localClean = sortItems(cleanList(items).items);
+      var merged = mergeItems(localClean, remote);
+      var localJson = JSON.stringify(localClean);
+      var mergedJson = JSON.stringify(merged);
+      var remoteJson = JSON.stringify(remote);
+      var pulled = localJson !== mergedJson;
+      var pushed = false;
+      if(pulled){
+        items = merged;
+        writeLocal();
+      }
+      if(mergedJson !== remoteJson){
+        gid = await updateGist(gid, merged);
+        pushed = true;
+      }
+      syncState.gistId = gid;
+      syncState.lastSyncAt = Date.now();
+      syncState.dirty = syncSeq !== startSeq;
+      saveSyncState();
+      if(pulled && !isEditingList()) render();
+      var detail = [];
+      if(pulled) detail.push('已获取云端更新');
+      if(pushed) detail.push('已上传本机修改');
+      if(syncState.dirty){
+        setSyncUi('dirty', '本轮同步完成，期间本机又有修改，即将继续同步。');
+      } else {
+        setSyncUi('ok', detail.length ? detail.join('，') + '。' : '已是最新。');
+      }
+    }catch(err){
+      var offline = (err && err.network) || navigator.onLine === false;
+      var msg;
+      if(err && err.userMessage) msg = err.userMessage;
+      else if(err && err.status === 401) msg = 'Token 无效或已失效，请重新配置。';
+      else if(err && err.status === 403) msg = 'GitHub 拒绝访问：请确认 Token 具有 gist 权限，或稍后再试。';
+      else if(offline) msg = '网络不可用，联网后会自动重试。';
+      else msg = '同步失败：' + ((err && err.message) || '未知错误');
+      setSyncUi(offline ? 'offline' : 'error', msg);
+      if(manual) openSyncPanel();
+    }finally{
+      syncInFlight = false;
+      paintSyncUi();
+      if(syncAgain || (syncState.dirty && syncSeq !== startSeq && syncUi.state !== 'error' && syncUi.state !== 'offline')){
+        syncAgain = false;
+        scheduleSync(800);
+      }
+    }
+  }
+
+  function esc(s){
+    return String(s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function dueInfo(due){
+    if(!due) return null;
+    var a = new Date(todayStr()+'T00:00:00');
+    var b = new Date(due+'T00:00:00');
+    if(isNaN(b.getTime())) return null;
+    var diff = Math.round((b-a)/86400000);
+    var label = diff===0 ? '今天' : diff===1 ? '明天' : diff===-1 ? '昨天'
+              : (b.getMonth()+1)+'月'+b.getDate()+'日';
+    return { label:label, diff:diff,
+             state: diff<0 ? 'overdue' : diff<=1 ? 'soon' : 'normal' };
+  }
+  function parseText(raw){
+    raw = String(raw||'').trim();
+    var tag = '', due = '';
+    var m = raw.match(/^#([^\s#]+)\s+(.+)$/);
+    if(m){ tag = m[1]; raw = m[2].trim(); }
+    for(var i=0;i<3;i++){
+      var d = raw.match(/\s*!(\d{4}-\d{2}-\d{2})\s*$/);
+      if(d){ due = d[1]; raw = raw.slice(0, d.index).trim(); continue; }
+      var t = raw.match(/\s+#([^\s#]+)\s*$/);
+      if(t){ if(!tag) tag = t[1]; raw = raw.slice(0, t.index).trim(); continue; }
+      break;
+    }
+    return { text:raw.trim(), tag:tag, due:due };
+  }
+  function visible(it){
+    if(it.deleted || it.removedAt) return false;
+    var okF = filter==='all' || (filter==='active' && !it.done) || (filter==='done' && it.done);
+    var d = it.done ? null : dueInfo(it.due);
+    var isToday = !it.done && d && d.diff <= 0;
+    var okV = view==='all' || (view==='today' && isToday) || (view==='other' && !isToday);
+    return okF && okV;
+  }
+  function metaHTML(it, showDue, clearable){
+    var d = showDue ? dueInfo(it.due) : null;
+    var html = '';
+    if(it.tag){
+      html += '<span class="tag">#'+esc(it.tag)+
+              (clearable ? '<button class="chip-x" data-clear="tag" title="移除分组" aria-label="移除分组">&times;</button>' : '')+
+              '</span>';
+    }
+    if(d){
+      html += '<span class="due '+d.state+'">'+d.label+(d.diff<0?' · 逾期':'')+
+              (clearable ? '<button class="chip-x" data-clear="due" title="移除截止日" aria-label="移除截止日">&times;</button>' : '')+
+              '</span>';
+    }
+    return html;
+  }
+  function syncEmpty(){
+    var has = document.getElementById('list').children.length > 0;
+    var empty = document.getElementById('empty');
+    empty.textContent = filter==='trash' ? '「已删除」里还没有内容'
+                      : view==='today' ? '今天没有到期或逾期的待办'
+                      : '这里空空的，添加一条吧';
+    empty.hidden = has;
+  }
+  function renderView(){
+    var opts = [
+      {v:'all',   label:'全部分组', title:'显示全部条目'},
+      {v:'today', label:'今日',     title:'今天到期或已逾期、尚未完成的条目'},
+      {v:'other', label:'其他',     title:'今日之外的其余条目'}
+    ];
+    var bar = document.getElementById('viewbar');
+    bar.innerHTML = opts.map(function(o){
+      return '<button data-v="'+o.v+'" title="'+o.title+'" class="'+(view===o.v?'on':'')+'">'+o.label+'</button>';
+    }).join('');
+    bar.classList.toggle('off', filter==='trash');
+  }
+  function render(){
+    renderView();
+    var inTrash = filter==='trash';
+    var shown = items.filter(function(it){
+      return inTrash ? (!!it.deleted && !it.removedAt) : visible(it);
+    });
+    if(inTrash){
+      shown.sort(function(a,b){
+        var d = (b.deletedAt||0)-(a.deletedAt||0);
+        return d !== 0 ? d : byOrder(a,b);
+      });
+    } else {
+      shown.sort(function(a,b){
+        if(a.done !== b.done) return a.done ? 1 : -1;
+        if(!a.done && !!a.star !== !!b.star) return a.star ? -1 : 1;
+        return byOrder(a,b);
+      });
+    }
+    document.getElementById('list').innerHTML = shown.map(function(it){
+      var meta = metaHTML(it, !it.done && !inTrash, !inTrash);
+      var actions = inTrash
+        ? '<button class="restore" title="恢复到清单">恢复</button>'+
+          '<button class="del" title="彻底删除">&times;</button>'
+        : '<button class="star'+(it.star?' on':'')+'" title="'+(it.star?'取消星标':'星标置顶')+'">'+(it.star?'★':'☆')+'</button>'+
+          '<button class="del" title="删除">&times;</button>';
+      return '<li class="'+(it.done?'done ':'')+(it.star?'starred ':'')+(inTrash?'trashed':'')+'" data-id="'+esc(it.id)+'">'+
+             '<span class="check"></span>'+
+             '<span class="txt" title="'+(inTrash?'':'双击编辑')+'">'+esc(it.text)+'</span>'+
+             (meta ? '<span class="meta">'+meta+'</span>' : '')+
+             actions+
+             '</li>';
+    }).join('');
+    syncEmpty();
+    var live = items.filter(function(i){return !i.deleted && !i.removedAt;});
+    var done = live.filter(function(i){return i.done;}).length;
+    document.getElementById('count').textContent = '已完成 '+done+' / 共 '+live.length;
+    document.getElementById('bar').style.width = (live.length ? done/live.length*100 : 0)+'%';
+  }
+  function add(raw){
+    raw = (raw||'').trim();
+    if(!raw) return false;
+    var p = parseText(raw);
+    if(!p.text) return false;
+    var picked = document.getElementById('due').value || p.due;
+    var now = Date.now();
+    items.unshift({ id:newId(), text:p.text, done:false,
+                    star:false, tag:p.tag, due:picked,
+                    deleted:false, deletedAt:0,
+                    createdAt:now, updatedAt:now, removedAt:0 });
+    save(); render();
+    return true;
+  }
+  function find(id){
+    for(var i=0;i<items.length;i++){ if(String(items[i].id)===String(id)) return i; }
+    return -1;
+  }
+  function clip(s){
+    s = String(s||'');
+    return s.length > 18 ? s.slice(0,18)+'…' : s;
+  }
+  function showUndo(ids, label){
+    undoState = { ids:ids, label:label };
+    document.getElementById('undoText').textContent = label;
+    document.getElementById('undo').hidden = false;
+    if(undoTimer) clearTimeout(undoTimer);
+    undoTimer = setTimeout(clearUndo, 5000);
+  }
+  function clearUndo(){
+    undoState = null;
+    if(undoTimer){ clearTimeout(undoTimer); undoTimer = null; }
+    document.getElementById('undo').hidden = true;
+  }
+  function doUndo(){
+    if(!undoState) return;
+    undoState.ids.forEach(function(id){
+      var i = find(id);
+      if(i>=0){ items[i].deleted = false; items[i].deletedAt = 0; items[i].removedAt = 0; touch(items[i]); }
+    });
+    save(); render(); clearUndo();
+  }
+  function softDelete(it){
+    var now = Date.now();
+    it.deleted = true;
+    it.deletedAt = now + Math.random();
+    it.updatedAt = now;
+  }
+
+  var currentDay = todayStr();
+  function paintToday(){
+    document.getElementById('today').textContent =
+      new Date().toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'});
+  }
+  function refreshToday(){
+    var d = todayStr();
+    if(d === currentDay) return;
+    currentDay = d;
+    paintToday();
+    render();
+  }
+  function scheduleMidnight(){
+    var now = new Date();
+    var next = new Date(now.getFullYear(), now.getMonth(), now.getDate()+1, 0, 0, 2);
+    setTimeout(function(){
+      refreshToday();
+      scheduleMidnight();
+    }, Math.max(1000, next - now));
+  }
+  paintToday();
+  scheduleMidnight();
+  document.addEventListener('visibilitychange', function(){
+    if(!document.hidden){
+      refreshToday();
+      if(syncState.token && navigator.onLine !== false) syncNow(false);
+    }
+  });
+
+  var dueInput = document.getElementById('due');
+  dueInput.addEventListener('click', function(e){
+    if(typeof dueInput.showPicker !== 'function') return;
+    var rect = dueInput.getBoundingClientRect();
+    // 点击右侧日历图标时保留浏览器原生行为，点击文字区域时主动弹出选择器
+    if(e.clientX >= rect.right - 26) return;
+    try{ dueInput.showPicker(); }catch(err){}
+  });
+  document.getElementById('addBtn').onclick = function(){
+    var ok = add(document.getElementById('new').value);
+    if(ok){
+      document.getElementById('new').value = '';
+      document.getElementById('due').value = '';
+    }
+    document.getElementById('new').focus();
+  };
+  document.getElementById('new').addEventListener('keydown', function(e){
+    if(e.isComposing || e.keyCode === 229) return;
+    if(e.key==='Enter') document.getElementById('addBtn').click();
+  });
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.onclick = function(){
+      document.querySelectorAll('.tabs button').forEach(function(x){x.classList.remove('on');});
+      b.classList.add('on'); filter = b.dataset.f; render();
+    };
+  });
+  document.getElementById('viewbar').addEventListener('click', function(e){
+    var b = e.target.closest('button'); if(!b) return;
+    view = b.dataset.v; render();
+  });
+
+  var list = document.getElementById('list');
+  list.addEventListener('click', function(e){
+    var li = e.target.closest('li'); if(!li) return;
+    var idx = find(li.dataset.id); if(idx<0) return;
+    var it = items[idx];
+    var chip = e.target.closest('.chip-x');
+    if(chip){
+      if(filter==='trash') return;
+      if(chip.dataset.clear === 'tag') it.tag = '';
+      else if(chip.dataset.clear === 'due') it.due = '';
+      touch(it);
+      save(); render();
+    } else if(e.target.classList.contains('restore')){
+      it.deleted = false; it.deletedAt = 0; it.removedAt = 0; touch(it); save(); render();
+    } else if(e.target.classList.contains('del')){
+      if(filter==='trash'){
+        if(!confirm('彻底删除后无法恢复，继续？')) return;
+        it.removedAt = Date.now();
+        it.deleted = true;
+        it.updatedAt = it.removedAt;
+        save(); render();
+      } else {
+        softDelete(it); save(); render();
+        showUndo([it.id], '已移到「已删除」· '+clip(it.text));
+      }
+    } else if(filter!=='trash' && e.target.classList.contains('check')){
+      it.done = !it.done; touch(it); save(); render();
+    } else if(filter!=='trash' && e.target.classList.contains('star')){
+      it.star = !it.star; touch(it); save(); render();
+    }
+  });
+  list.addEventListener('dblclick', function(e){
+    if(filter==='trash') return;
+    var span = e.target.closest('.txt'); if(!span) return;
+    var li = span.closest('li');
+    var idx = find(li.dataset.id); if(idx<0) return;
+    var inp = document.createElement('input');
+    inp.value = items[idx].text;
+    span.replaceWith(inp); inp.focus(); inp.select();
+    var cancelled = false;
+    var finish = function(){
+      var newSpan = document.createElement('span');
+      newSpan.className = 'txt';
+      newSpan.title = '双击编辑';
+      newSpan.textContent = items[idx].text;
+      inp.replaceWith(newSpan);
+    };
+    var commit = function(){
+      if(cancelled) return;
+      var v = inp.value.trim();
+      if(v){
+        var p = parseText(v);
+        if(p.text){
+          items[idx].text = p.text;
+          if(p.tag) items[idx].tag = p.tag;
+          if(p.due) items[idx].due = p.due;
+          touch(items[idx]);
+          save();
+          finish();
+          var meta = li.querySelector('.meta');
+          if(meta) meta.remove();
+          var metaHtml = metaHTML(items[idx], !items[idx].done, true);
+          if(metaHtml){
+            var anchor = li.querySelector('.star') || li.querySelector('.del');
+            anchor.insertAdjacentHTML('beforebegin', '<span class="meta">'+metaHtml+'</span>');
+          }
+          if(!visible(items[idx])){
+            li.remove();
+            syncEmpty();
+          }
+          return;
+        }
+      }
+      finish();
+    };
+    inp.addEventListener('blur', commit);
+    inp.addEventListener('keydown', function(ev){
+      if(ev.isComposing || ev.keyCode === 229) return;
+      if(ev.key==='Enter') inp.blur();
+      if(ev.key==='Escape'){ cancelled = true; finish(); inp.blur(); }
+    });
+  });
+
+  document.getElementById('exportBtn').onclick = exportJSON;
+  var importFile = document.getElementById('importFile');
+  document.getElementById('importBtn').onclick = function(){
+    importFile.value = '';
+    importFile.click();
+  };
+  importFile.addEventListener('change', function(){
+    var f = importFile.files && importFile.files[0];
+    if(!f) return;
+    var reader = new FileReader();
+    reader.onload = function(){
+      doImport(String(reader.result || ''));
+      importFile.value = '';
+    };
+    reader.onerror = function(){
+      alert('导入失败：无法读取所选文件。');
+      importFile.value = '';
+    };
+    reader.readAsText(f, 'utf-8');
+  });
+  document.getElementById('syncBtn').onclick = function(){
+    var panel = document.getElementById('syncPanel');
+    panel.hidden = !panel.hidden;
+    paintSyncUi();
+  };
+  document.getElementById('syncClose').onclick = function(){
+    document.getElementById('syncPanel').hidden = true;
+  };
+  document.getElementById('syncConnect').onclick = function(){
+    var input = document.getElementById('syncToken');
+    var t = input.value.trim();
+    if(t) syncState.token = t;
+    if(!syncState.token){ openSyncPanel(); setSyncUi('off', '请先填写 GitHub Classic Token。'); return; }
+    input.value = '';
+    saveSyncState();
+    syncNow(true);
+  };
+  document.getElementById('syncToken').addEventListener('keydown', function(e){
+    if(e.isComposing || e.keyCode === 229) return;
+    if(e.key === 'Enter') document.getElementById('syncConnect').click();
+  });
+  document.getElementById('syncNowBtn').onclick = function(){ syncNow(true); };
+  document.getElementById('syncDisconnect').onclick = function(){
+    if(!confirm('断开后本机将不再自动同步，并清除保存在此浏览器中的 Token；云端 Gist 不会被删除。是否继续？')) return;
+    syncState.token = ''; syncState.gistId = ''; syncState.lastSyncAt = 0; syncState.dirty = false;
+    if(syncTimer){ clearTimeout(syncTimer); syncTimer = null; }
+    saveSyncState();
+    syncUi.state = 'off';
+    syncUi.msg = '已断开连接，本机数据保持在本机。';
+    paintSyncUi();
+  };
+  window.addEventListener('online', function(){
+    if(syncState.token) syncNow(false);
+  });
+  window.addEventListener('offline', function(){
+    if(syncState.token) setSyncUi('offline', '网络已断开，恢复后会自动同步。');
+  });
+  document.getElementById('clear').onclick = function(){
+    var ids = [];
+    items.forEach(function(it){
+      if(it.done && !it.deleted && !it.removedAt){ softDelete(it); ids.push(it.id); }
+    });
+    if(!ids.length) return;
+    save(); render();
+    showUndo(ids, '已清空 '+ids.length+' 条已完成（可在「已删除」恢复）');
+  };
+  document.getElementById('undoBtn').onclick = doUndo;
+
+  loadSyncState();
+  if(syncState.token) syncUi.state = syncState.dirty ? 'dirty' : 'idle';
+  load();
+  render();
+  paintSyncUi();
+  setInterval(function(){
+    if(!syncState.token || document.hidden || isEditingList()) return;
+    if(navigator.onLine === false){
+      if(syncState.dirty) setSyncUi('offline', '当前离线，联网后会自动同步。');
+      return;
+    }
+    syncNow(false);
+  }, 30000);
+  if(syncState.token){
+    if(navigator.onLine === false) setSyncUi('offline', '当前离线，联网后会自动同步。');
+    else syncNow(false);
+  }
+})();
+</script>
+</body>
+</html>
