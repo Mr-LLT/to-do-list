@@ -202,7 +202,7 @@
     <input id="new" type="text" placeholder="写点什么，回车添加…" autocomplete="off">
     <button id="addBtn">添加</button>
   </div>
-  <div class="hint">支持 #分组 前缀或后缀、!2026-12-31 指定截止日；回车保存后会自动记录添加时间。双击文字可编辑，编辑时同样可用 #分组 / !日期 补结构；点击分组或日期标签上的 × 可移除。删除的条目会进「已删除」，可恢复或彻底删除。</div>
+  <div class="hint">支持 #分组 前缀或后缀、!2026-12-31 指定截止日；回车保存后会自动记录添加日期。双击文字可编辑，编辑时同样可用 #分组 / !日期 补结构；点击分组或日期标签上的 × 可移除。删除的条目会进「已删除」，可恢复或彻底删除。</div>
   <div id="dataWarn" hidden></div>
 
   <div class="tabs" id="tabs">
@@ -783,15 +783,11 @@
     var okV = view==='all' || (view==='today' && isToday) || (view==='other' && !isToday);
     return okF && okV;
   }
-  function timeText(ts){
+  function dateText(ts){
     if(!ts) return '';
     var d = new Date(ts);
     if(isNaN(d.getTime())) return '';
-    var now = new Date();
-    var hm = pad(d.getHours())+':'+pad(d.getMinutes());
-    if(d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return hm;
-    if(d.getFullYear() === now.getFullYear()) return (d.getMonth()+1)+'/'+d.getDate()+' '+hm;
-    return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()+' '+hm;
+    return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
   }
   function metaHTML(it, showDue, clearable){
     var d = showDue ? dueInfo(it.due) : null;
@@ -806,8 +802,8 @@
               (clearable ? '<button class="chip-x" data-clear="due" title="移除截止日" aria-label="移除截止日">&times;</button>' : '')+
               '</span>';
     }
-    var t = timeText(it.createdAt);
-    if(t) html += '<span class="time" title="添加时间">'+t+'</span>';
+    var t = dateText(it.createdAt);
+    if(t) html += '<span class="time" title="添加日期">'+t+'</span>';
     return html;
   }
   function syncEmpty(){
