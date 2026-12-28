@@ -3,7 +3,15 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#3b6ef5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="待办清单">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>待办清单</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icon.svg">
 <style>
   :root{
     --bg:#f7f8fa; --card:#ffffff; --line:#e8eaee;
@@ -264,6 +272,7 @@
   var syncState = { token:'', gistId:'', lastSyncAt:0, dirty:false };
   var syncSeq = 0, syncInFlight = false, syncAgain = false, syncTimer = null;
   var syncUi = { state:'off', msg:'' };
+  var externalPending = false;
 
   function pad(n){ return n < 10 ? '0'+n : ''+n; }
   function todayStr(){
@@ -371,6 +380,24 @@
     var ok = writeLocal();
     if(ok) markDirty();
     return ok;
+  }
+  // 其他标签页写入 localStorage 时（storage 事件只在其他标签触发），本页读取最新数据重绘
+  function syncFromOtherTab(){
+    var raw;
+    try{ raw = localStorage.getItem(KEY); }catch(e){ return; }
+    if(raw === null) return;
+    var parsed;
+    try{ parsed = JSON.parse(raw); }catch(e){ return; }
+    if(!Array.isArray(parsed)) return;
+    items = cleanList(parsed).items;
+    clearUndo();
+    render();
+    paintSyncUi();
+  }
+  function flushExternalIfAny(){
+    if(!externalPending) return;
+    externalPending = false;
+    syncFromOtherTab();
   }
   function stamp(){
     var d = new Date();
@@ -993,7 +1020,7 @@
       inp.replaceWith(newSpan);
     };
     var commit = function(){
-      if(cancelled) return;
+      if(cancelled){ flushExternalIfAny(); return; }
       var v = inp.value.trim();
       if(v){
         var p = parseText(v);
@@ -1015,10 +1042,12 @@
             li.remove();
             syncEmpty();
           }
+          flushExternalIfAny();
           return;
         }
       }
       finish();
+      flushExternalIfAny();
     };
     inp.addEventListener('blur', commit);
     inp.addEventListener('keydown', function(ev){
@@ -1112,6 +1141,22 @@
   if(syncState.token){
     if(navigator.onLine === false) setSyncUi('offline', '当前离线，联网后会自动同步。');
     else syncNow(false);
+  }
+  window.addEventListener('storage', function(e){
+    if(e.key === KEY){
+      if(isEditingList()){ externalPending = true; return; }
+      syncFromOtherTab();
+    } else if(e.key === SYNC_KEY){
+      loadSyncState();
+      if(!syncState.token) syncUi.state = 'off';
+      else if(syncUi.state !== 'syncing') syncUi.state = syncState.dirty ? 'dirty' : 'ok';
+      paintSyncUi();
+    }
+  });
+  if('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')){
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('./sw.js').catch(function(){});
+    });
   }
 })();
 </script>
