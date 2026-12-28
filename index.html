@@ -41,12 +41,6 @@
   }
   .add input[type=text]:focus{border-color:var(--accent);}
   .add input::placeholder{color:var(--muted);}
-  .add input[type=date]{
-    width:132px;flex:none;padding:10px 8px;font-size:12px;color:var(--muted);
-    border:1px solid var(--line);border-radius:8px;background:var(--card);outline:none;
-    cursor:pointer;
-  }
-  .add input[type=date]:focus{border-color:var(--accent);}
   .add button{
     padding:0 18px;font-size:14px;border:none;border-radius:8px;
     background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap;
@@ -98,6 +92,7 @@
   .due.soon{color:var(--warn);border-color:#f2d9b6;background:#fff8ee;}
   .due.overdue{color:var(--danger);border-color:#f2c9c9;background:#fff2f2;}
   .tag,.due{display:inline-flex;align-items:center;gap:3px;}
+  .time{font-size:11px;color:var(--muted);white-space:nowrap;}
   .chip-x{
     border:none;background:none;padding:0;margin:0;color:inherit;opacity:.55;
     font:inherit;line-height:1;cursor:pointer;
@@ -186,7 +181,6 @@
   @media (max-width:520px){
     .add{flex-wrap:wrap;}
     .add input[type=text]{flex-basis:100%;}
-    .add input[type=date]{flex:1;width:auto;}
   }
   @media (hover:none){
     .star,.del{opacity:1;padding:7px 9px;font-size:18px;}
@@ -206,10 +200,9 @@
 
   <div class="add">
     <input id="new" type="text" placeholder="写点什么，回车添加…" autocomplete="off">
-    <input id="due" type="date" title="截止日期（可选）">
     <button id="addBtn">添加</button>
   </div>
-  <div class="hint">支持 #分组 前缀或后缀、!2026-12-31 指定截止日；也可直接用右侧日期框。双击文字可编辑，编辑时同样可用 #分组 / !日期 补结构；点击分组或日期标签上的 × 可移除。删除的条目会进「已删除」，可恢复或彻底删除。</div>
+  <div class="hint">支持 #分组 前缀或后缀、!2026-12-31 指定截止日；回车保存后会自动记录添加时间。双击文字可编辑，编辑时同样可用 #分组 / !日期 补结构；点击分组或日期标签上的 × 可移除。删除的条目会进「已删除」，可恢复或彻底删除。</div>
   <div id="dataWarn" hidden></div>
 
   <div class="tabs" id="tabs">
@@ -790,6 +783,16 @@
     var okV = view==='all' || (view==='today' && isToday) || (view==='other' && !isToday);
     return okF && okV;
   }
+  function timeText(ts){
+    if(!ts) return '';
+    var d = new Date(ts);
+    if(isNaN(d.getTime())) return '';
+    var now = new Date();
+    var hm = pad(d.getHours())+':'+pad(d.getMinutes());
+    if(d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate()) return hm;
+    if(d.getFullYear() === now.getFullYear()) return (d.getMonth()+1)+'/'+d.getDate()+' '+hm;
+    return d.getFullYear()+'/'+(d.getMonth()+1)+'/'+d.getDate()+' '+hm;
+  }
   function metaHTML(it, showDue, clearable){
     var d = showDue ? dueInfo(it.due) : null;
     var html = '';
@@ -803,6 +806,8 @@
               (clearable ? '<button class="chip-x" data-clear="due" title="移除截止日" aria-label="移除截止日">&times;</button>' : '')+
               '</span>';
     }
+    var t = timeText(it.createdAt);
+    if(t) html += '<span class="time" title="添加时间">'+t+'</span>';
     return html;
   }
   function syncEmpty(){
@@ -872,7 +877,7 @@
     if(!raw) return false;
     var p = parseText(raw);
     if(!p.text) return false;
-    var picked = document.getElementById('due').value || p.due;
+    var picked = p.due;
     var now = Date.now();
     items.unshift({ id:newId(), text:p.text, done:false,
                     star:false, tag:p.tag, due:picked,
@@ -945,20 +950,9 @@
     }
   });
 
-  var dueInput = document.getElementById('due');
-  dueInput.addEventListener('click', function(e){
-    if(typeof dueInput.showPicker !== 'function') return;
-    var rect = dueInput.getBoundingClientRect();
-    // 点击右侧日历图标时保留浏览器原生行为，点击文字区域时主动弹出选择器
-    if(e.clientX >= rect.right - 26) return;
-    try{ dueInput.showPicker(); }catch(err){}
-  });
   document.getElementById('addBtn').onclick = function(){
     var ok = add(document.getElementById('new').value);
-    if(ok){
-      document.getElementById('new').value = '';
-      document.getElementById('due').value = '';
-    }
+    if(ok) document.getElementById('new').value = '';
     document.getElementById('new').focus();
   };
   document.getElementById('new').addEventListener('keydown', function(e){
