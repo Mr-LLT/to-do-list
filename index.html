@@ -179,10 +179,8 @@
   footer #syncBtn.ok{color:#2e9b63;}
   footer #syncBtn.warn{color:var(--warn);}
   footer #syncBtn.err{color:var(--danger);}
-  .fbtns{display:flex;gap:12px;flex-wrap:wrap;}
   footer button{background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px 0;}
   footer button:hover{color:var(--accent);}
-  footer #clear:hover{color:var(--danger);}
   @media (max-width:520px){
     .add{gap:6px;}
     .add input[type=text]{padding:10px 10px;}
@@ -249,12 +247,6 @@
     <span class="foot-info">
       <span id="footNote">自动保存在本机浏览器</span>
       <button id="syncBtn" type="button">GitHub 同步：未连接</button>
-    </span>
-    <span class="fbtns">
-      <button id="exportBtn" title="下载当前清单的 JSON 备份文件">导出备份</button>
-      <button id="importBtn" title="从 JSON 备份文件恢复">导入恢复</button>
-      <button id="clear">清空已完成</button>
-      <input id="importFile" type="file" accept=".json,application/json" hidden>
     </span>
   </footer>
 </div>
@@ -350,7 +342,7 @@
     try{ raw = localStorage.getItem(KEY); }
     catch(e){
       items = seed();
-      warnCorrupt('无法访问浏览器本地存储，待办不会自动保存，请及时使用「导出备份」。');
+      warnCorrupt('无法访问浏览器本地存储，待办不会自动保存。');
       return;
     }
     if(raw === null){ items = seed(); return; }
@@ -368,7 +360,7 @@
       items = [];
       corruptRaw = raw;
       var ok = backupCorrupt(raw);
-      warnCorrupt('读取本机待办数据失败，原始内容'+(ok ? '已另存为备份' : '仅在当前页面暂存')+'，不会被自动覆盖。可先导出原始数据，或点击「导入恢复」导入之前的 JSON 备份；继续添加待办会写入新的本地数据。');
+      warnCorrupt('读取本机待办数据失败，原始内容'+(ok ? '已另存为备份' : '仅在当前页面暂存')+'，不会被自动覆盖。可先导出原始数据；继续添加待办会写入新的本地数据。');
     }
   }
   function writeLocal(){
@@ -412,52 +404,9 @@
     a.remove();
     setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
   }
-  function exportJSON(){
-    var payload = { app:'workbuddy-todo', version:2, exportedAt:new Date().toISOString(), items:items };
-    download('待办清单-备份-'+stamp()+'.json', JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
-    var count = items.filter(function(it){ return !it.removedAt; }).length;
-    flashFoot('已导出 '+count+' 条（含回收站）');
-  }
   function exportRawBackup(){
     if(corruptRaw === null) return;
     download('待办清单-原始数据-'+stamp()+'.txt', corruptRaw, 'text/plain;charset=utf-8');
-  }
-  function importText(text){
-    var data = JSON.parse(String(text||'').replace(/^\uFEFF/,''));
-    var arr = Array.isArray(data) ? data : (data && Array.isArray(data.items) ? data.items : null);
-    if(!arr) throw new Error('格式不正确');
-    return arr;
-  }
-  function doImport(text){
-    var arr;
-    try{ arr = importText(text); }
-    catch(e){ alert('导入失败：这不是有效的待办 JSON 备份文件。'); return; }
-    var res = cleanList(arr);
-    if(arr.length > 0 && res.items.length === 0){
-      alert('导入失败：文件中没有可用的待办数据。');
-      return;
-    }
-    var visible = res.items.filter(function(it){ return !it.removedAt; });
-    var total = visible.length;
-    var live = visible.filter(function(it){ return !it.deleted; }).length;
-    var curTotal = items.filter(function(it){ return !it.removedAt; }).length;
-    var msg = '将用导入的 '+total+' 条数据（正常 '+live+' 条、回收站 '+(total-live)+' 条）覆盖当前 '+curTotal+' 条数据';
-    if(res.dropped) msg += '，并忽略 '+res.dropped+' 条格式异常的记录';
-    if(syncState.token) msg += '。注意：当前已开启 GitHub 同步，导入内容会作为最新修改同步到云端，云端独有的条目仍会保留';
-    msg += '，是否继续？';
-    if(!confirm(msg)) return;
-    var now = Date.now();
-    res.items.forEach(function(it){ it.updatedAt = now; });
-    items = sortItems(res.items);
-    save();
-    clearUndo();
-    filter = 'all'; view = 'all';
-    document.querySelectorAll('.tabs button').forEach(function(b){
-      b.classList.toggle('on', b.dataset.f === 'all');
-    });
-    document.getElementById('dataWarn').hidden = true;
-    render();
-    flashFoot('已导入 '+total+' 条待办');
   }
 
   // ---------- GitHub Gist 同步 ----------
@@ -1084,26 +1033,6 @@
     });
   });
 
-  document.getElementById('exportBtn').onclick = exportJSON;
-  var importFile = document.getElementById('importFile');
-  document.getElementById('importBtn').onclick = function(){
-    importFile.value = '';
-    importFile.click();
-  };
-  importFile.addEventListener('change', function(){
-    var f = importFile.files && importFile.files[0];
-    if(!f) return;
-    var reader = new FileReader();
-    reader.onload = function(){
-      doImport(String(reader.result || ''));
-      importFile.value = '';
-    };
-    reader.onerror = function(){
-      alert('导入失败：无法读取所选文件。');
-      importFile.value = '';
-    };
-    reader.readAsText(f, 'utf-8');
-  });
   document.getElementById('syncBtn').onclick = function(){
     var panel = document.getElementById('syncPanel');
     panel.hidden = !panel.hidden;
@@ -1141,15 +1070,6 @@
   window.addEventListener('offline', function(){
     if(syncState.token) setSyncUi('offline', '网络已断开，恢复后会自动同步。');
   });
-  document.getElementById('clear').onclick = function(){
-    var ids = [];
-    items.forEach(function(it){
-      if(it.done && !it.deleted && !it.removedAt){ softDelete(it); ids.push(it.id); }
-    });
-    if(!ids.length) return;
-    save(); render();
-    showUndo(ids, '已清空 '+ids.length+' 条已完成（可在「已删除」恢复）');
-  };
   document.getElementById('undoBtn').onclick = doUndo;
 
   loadSyncState();
