@@ -219,8 +219,8 @@
   <div class="quick-dates" id="quickDates" role="group" aria-label="快捷设置截止日期">
     <span class="quick-label">截止日</span>
     <button type="button" data-due="today">今天</button>
-    <button type="button" data-due="tomorrow">明天</button>
-    <button type="button" data-due="none">无日期</button>
+    <button type="button" data-due="three">未来三天</button>
+    <button type="button" data-due="seven">未来七天</button>
   </div>
   <div class="hint">1. 回车或点击“添加”可保存；双击可编辑；支持 #分组，例如：#工作 写周报<br>2. 点击 × 删除条目（删除后进入「已删除」，可恢复或彻底删除）<br>3. !YYYY-MM-DD 截止日，可手输，也可选择，例如：写周报 !2026-12-31<br>4. ~ 支持每天/每周/每月 重复，例如：写周报 ~每天/每周/每月</div>
   <div id="dataWarn" hidden></div>
@@ -973,21 +973,27 @@
   }
   var quickDatesEl = document.getElementById('quickDates');
   var newInput = document.getElementById('new');
+  function quickDueDate(kind){
+    var days = kind === 'three' ? 3 : kind === 'seven' ? 7 : 0;
+    return shiftDays(todayStr(), days);
+  }
   function updateQuickDates(){
     if(!quickDatesEl) return;
     var due = parseText(newInput.value).due;
-    var today = todayStr();
-    var tomorrow = shiftDays(today, 1);
-    var active = !due ? 'none' : due === today ? 'today' : due === tomorrow ? 'tomorrow' : '';
+    var active = '';
+    if(due === quickDueDate('today')) active = 'today';
+    else if(due === quickDueDate('three')) active = 'three';
+    else if(due === quickDueDate('seven')) active = 'seven';
     quickDatesEl.querySelectorAll('button').forEach(function(b){
       b.classList.toggle('on', b.dataset.due === active);
     });
   }
   function setQuickDue(kind){
+    var target = quickDueDate(kind);
+    var current = parseText(newInput.value).due;
     var raw = newInput.value.replace(/(^|\s)!\d{4}-\d{2}-\d{2}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
-    if(kind !== 'none'){
-      var date = kind === 'tomorrow' ? shiftDays(todayStr(), 1) : todayStr();
-      raw = (raw ? raw + ' ' : '') + '!' + date;
+    if(current !== target){
+      raw = (raw ? raw + ' ' : '') + '!' + target;
     }
     newInput.value = raw;
     updateQuickDates();
