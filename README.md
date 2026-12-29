@@ -53,6 +53,10 @@
 ### 多标签页同步
 - 同一浏览器打开多个页面时，任一边修改，另一边会立即刷新数据（编辑中不打断，提交后再刷新）
 
+### 桌面侧边栏版（Electron）
+- 想贴在电脑桌面上用时，`electron-app/` 目录提供 Electron 桌面版：自动贴靠屏幕左/右侧、始终置顶、收起为窄条、托盘常驻、开机自启
+- 运行与打包方式见 [`electron-app/README.md`](./electron-app/README.md)
+
 ---
 
 ## 快速开始
@@ -97,6 +101,8 @@
 | `icon.svg` | 应用图标 |
 | `README.md` | 本文档 |
 | `LICENSE` | PolyForm Noncommercial 1.0.0（仅限非商业使用，商用需授权） |
+| `electron-app/` | Electron 桌面侧边栏版源码与打包配置 |
+| `backup/` | 历史版本备份（zip） |
 
 部署方式：GitHub 仓库 `main` 分支根目录直接托管，无需构建命令。
 
