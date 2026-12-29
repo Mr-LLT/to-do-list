@@ -1,4 +1,4 @@
-const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain } = require('electron');
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain, protocol, net } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -6,12 +6,27 @@ const COLLAPSED_WIDTH = 18;
 const MIN_WIDTH = 260;
 const MAX_WIDTH = 620;
 const DEFAULT_WIDTH = 360;
+const APP_URL = 'app://todo/index.html';
+const UPDATE_URLS = [
+  'https://mr-llt.github.io/to-do-list/index.html',
+  'https://raw.githubusercontent.com/Mr-LLT/to-do-list/main/index.html'
+];
+
+// 固定使用 app:// 协议作为页面来源：同一来源下 localStorage 不随页面文件路径变化，
+// 后台拉取到新的 index.html 后直接替换内容并刷新即可，无需重新打包安装。
+protocol.registerSchemesAsPrivileged([{
+  scheme: 'app',
+  privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true }
+}]);
 
 let win = null;
 let tray = null;
 let snapping = false;
 let isQuitting = false;
 let saveTimer = null;
+let servedHtml = '';
+let pendingMigration = null;
+let updateChecking = false;
 
 let settings = {
   side: 'right',
@@ -48,6 +63,133 @@ function saveSettings(){
       fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8');
     }catch(e){}
   }, 200);
+}
+
+function cacheFilePath(){
+  return path.join(app.getPath('userData'), 'web-cache', 'index.html');
+}
+
+function migrationMarkerPath(){
+  return path.join(app.getPath('userData'), 'web-migration-v1.done');
+}
+
+function isValidPage(html){
+  return typeof html === 'string' &&
+    html.length > 12000 &&
+    html.length < 3 * 1024 * 1024 &&
+    html.indexOf('<title>待办清单</title>') !== -1 &&
+    html.indexOf('workbuddy-todo-v1') !== -1 &&
+    html.indexOf('id="new"') !== -1 &&
+    html.trim().endsWith('</html>');
+}
+
+function preparePageContent(){
+  let cached = '';
+  try{
+    cached = fs.readFileSync(cacheFilePath(), 'utf8');
+  }catch(e){}
+  if(isValidPage(cached)){
+    servedHtml = cached;
+    return;
+  }
+  try{
+    servedHtml = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  }catch(e){
+    servedHtml = '';
+  }
+}
+
+function saveCachedHtml(html){
+  try{
+    const file = cacheFilePath();
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, html, 'utf8');
+  }catch(e){}
+}
+
+async function fetchLatestHtml(){
+  for(let i = 0; i < UPDATE_URLS.length; i++){
+    const ctrl = new AbortController();
+    const timer = setTimeout(function(){ ctrl.abort(); }, i === 0 ? 6000 : 5000);
+    try{
+      const url = UPDATE_URLS[i] + (UPDATE_URLS[i].indexOf('?') === -1 ? '?' : '&') + 't=' + Date.now();
+      const res = await net.fetch(url, {
+        signal: ctrl.signal,
+        headers: { 'Cache-Control': 'no-cache', 'Pragma': 'no-cache' }
+      });
+      clearTimeout(timer);
+      if(!res.ok) continue;
+      const html = await res.text();
+      if(isValidPage(html)) return html;
+    }catch(e){
+      clearTimeout(timer);
+    }
+  }
+  return null;
+}
+
+async function checkForUpdates(){
+  if(updateChecking) return;
+  updateChecking = true;
+  try{
+    const latest = await fetchLatestHtml();
+    if(!latest) return;
+    if(latest.trim() === String(servedHtml || '').trim()) return;
+    servedHtml = latest;
+    saveCachedHtml(latest);
+    if(win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()){
+      win.webContents.reload();
+    }
+  }finally{
+    updateChecking = false;
+  }
+}
+
+function setupAppProtocol(){
+  protocol.handle('app', function(request){
+    try{
+      const u = new URL(request.url);
+      if(u.hostname === 'todo' && (u.pathname === '/' || u.pathname === '/index.html')){
+        const html = isValidPage(servedHtml) ? servedHtml : '';
+        return new Response(html, {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }
+        });
+      }
+    }catch(e){}
+    return new Response('Not found', { status: 404 });
+  });
+}
+
+// 旧版桌面端使用 file:// 加载页面，localStorage 按文件路径隔离；
+// 升级到 app:// 后首次启动时把旧来源的数据（待办、同步 Token 等）迁移过来。
+async function collectLegacyStorage(){
+  try{
+    if(fs.existsSync(migrationMarkerPath())) return null;
+  }catch(e){}
+  const legacy = new BrowserWindow({
+    show: false,
+    width: 400,
+    height: 300,
+    skipTaskbar: true,
+    focusable: false,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  });
+  try{
+    await legacy.loadFile(path.join(__dirname, 'index.html'));
+    const data = await legacy.webContents.executeJavaScript(
+      '(function(){var out={};for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);out[k]=localStorage.getItem(k);}return out;})()'
+    );
+    return (data && typeof data === 'object') ? data : null;
+  }catch(e){
+    return null;
+  }finally{
+    if(!legacy.isDestroyed()) legacy.destroy();
+  }
 }
 
 function clampWidth(value){
@@ -231,7 +373,7 @@ function createWindow(){
   });
 
   win.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
-  win.loadFile(path.join(__dirname, 'index.html'));
+  win.loadURL(APP_URL);
 
   win.on('moved', onMoved);
   win.on('resized', onResized);
@@ -278,16 +420,27 @@ if(!gotLock){
     if(!settings.collapsed) win.focus();
   });
 
-  app.whenReady().then(function(){
+  app.whenReady().then(async function(){
     app.setAppUserModelId('com.mrllt.todo.sidebar');
     Menu.setApplicationMenu(null);
     loadSettings();
 
+    preparePageContent();
+    setupAppProtocol();
+
     ipcMain.on('toggle-collapse', function(){ toggleCollapse(); });
     ipcMain.on('renderer-ready', function(){ sendCollapsedState(); });
+    ipcMain.on('get-migration-data', function(e){ e.returnValue = pendingMigration || null; });
+    ipcMain.on('migration-applied', function(){
+      pendingMigration = null;
+      try{ fs.writeFileSync(migrationMarkerPath(), new Date().toISOString(), 'utf8'); }catch(e){}
+    });
+
+    pendingMigration = await collectLegacyStorage();
 
     createWindow();
     createTray();
+    checkForUpdates();
 
     if(app.isPackaged){
       try{
