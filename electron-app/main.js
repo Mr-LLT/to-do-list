@@ -1,0 +1,323 @@
+const { app, BrowserWindow, Tray, Menu, nativeImage, screen, ipcMain } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+const COLLAPSED_WIDTH = 18;
+const MIN_WIDTH = 260;
+const MAX_WIDTH = 620;
+const DEFAULT_WIDTH = 360;
+
+let win = null;
+let tray = null;
+let snapping = false;
+let isQuitting = false;
+let saveTimer = null;
+
+let settings = {
+  side: 'right',
+  width: DEFAULT_WIDTH,
+  collapsed: false,
+  alwaysOnTop: true,
+  startAtLogin: false,
+  visible: true
+};
+
+function settingsPath(){
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+function loadSettings(){
+  try{
+    const raw = fs.readFileSync(settingsPath(), 'utf8');
+    const saved = JSON.parse(raw);
+    if(saved && typeof saved === 'object'){
+      if(saved.side === 'left' || saved.side === 'right') settings.side = saved.side;
+      if(typeof saved.width === 'number' && isFinite(saved.width)) settings.width = saved.width;
+      if(typeof saved.collapsed === 'boolean') settings.collapsed = saved.collapsed;
+      if(typeof saved.alwaysOnTop === 'boolean') settings.alwaysOnTop = saved.alwaysOnTop;
+      if(typeof saved.startAtLogin === 'boolean') settings.startAtLogin = saved.startAtLogin;
+      if(typeof saved.visible === 'boolean') settings.visible = saved.visible;
+    }
+  }catch(e){}
+}
+
+function saveSettings(){
+  if(saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){
+    try{
+      fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8');
+    }catch(e){}
+  }, 200);
+}
+
+function clampWidth(value){
+  const n = Math.round(Number(value) || DEFAULT_WIDTH);
+  return Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, n));
+}
+
+function getArea(){
+  if(win && !win.isDestroyed()){
+    return screen.getDisplayMatching(win.getBounds()).workArea;
+  }
+  return screen.getPrimaryDisplay().workArea;
+}
+
+function boundsFor(side, width, collapsed, area){
+  const a = area || getArea();
+  const w = collapsed ? COLLAPSED_WIDTH : clampWidth(width);
+  const x = side === 'left' ? a.x : a.x + a.width - w;
+  return {
+    x: Math.round(x),
+    y: Math.round(a.y),
+    width: Math.round(w),
+    height: Math.round(a.height)
+  };
+}
+
+function applyBounds(){
+  if(!win || win.isDestroyed()) return;
+  const target = boundsFor(settings.side, settings.width, settings.collapsed);
+  const current = win.getBounds();
+  if(current.x === target.x && current.y === target.y &&
+     current.width === target.width && current.height === target.height){
+    return;
+  }
+  snapping = true;
+  win.setBounds(target, false);
+  setTimeout(function(){ snapping = false; }, 300);
+}
+
+function sendCollapsedState(){
+  if(win && !win.isDestroyed() && win.webContents && !win.webContents.isDestroyed()){
+    win.webContents.send('set-collapsed', !!settings.collapsed);
+  }
+}
+
+function updateTrayMenu(){
+  if(!tray) return;
+  const visible = win && !win.isDestroyed() && win.isVisible();
+  const template = [
+    { label: visible ? '隐藏窗口' : '显示窗口', click: toggleVisible },
+    { label: settings.collapsed ? '展开待办栏' : '收起为侧边窄条', click: toggleCollapse },
+    { type: 'separator' },
+    {
+      label: '始终置顶',
+      type: 'checkbox',
+      checked: !!settings.alwaysOnTop,
+      click: function(item){ setAlwaysOnTop(item.checked); }
+    },
+    {
+      label: '开机自启',
+      type: 'checkbox',
+      checked: !!settings.startAtLogin,
+      click: function(item){ setStartAtLogin(item.checked); }
+    },
+    { type: 'separator' },
+    {
+      label: '退出',
+      click: function(){
+        isQuitting = true;
+        app.quit();
+      }
+    }
+  ];
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
+function toggleVisible(){
+  if(!win || win.isDestroyed()) return;
+  if(win.isVisible()){
+    win.hide();
+  }else{
+    win.show();
+    if(!settings.collapsed) win.focus();
+  }
+  saveSettings();
+  updateTrayMenu();
+}
+
+function toggleCollapse(){
+  if(!win || win.isDestroyed()) return;
+  if(!win.isVisible()) win.show();
+  if(!settings.collapsed){
+    settings.width = clampWidth(win.getBounds().width);
+  }
+  settings.collapsed = !settings.collapsed;
+  if(settings.collapsed){
+    applyBounds();
+    win.setResizable(false);
+    win.setMovable(false);
+  }else{
+    win.setResizable(true);
+    win.setMovable(true);
+    applyBounds();
+    win.focus();
+  }
+  sendCollapsedState();
+  saveSettings();
+  updateTrayMenu();
+}
+
+function setAlwaysOnTop(enabled){
+  settings.alwaysOnTop = !!enabled;
+  if(win && !win.isDestroyed()){
+    win.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
+  }
+  saveSettings();
+  updateTrayMenu();
+}
+
+function setStartAtLogin(enabled){
+  settings.startAtLogin = !!enabled;
+  try{
+    if(app.isPackaged){
+      app.setLoginItemSettings({ openAtLogin: settings.startAtLogin });
+    }else{
+      app.setLoginItemSettings({
+        openAtLogin: settings.startAtLogin,
+        path: process.execPath,
+        args: [path.resolve(__dirname)]
+      });
+    }
+  }catch(e){}
+  saveSettings();
+  updateTrayMenu();
+}
+
+function onMoved(){
+  if(!win || win.isDestroyed() || snapping || settings.collapsed) return;
+  const b = win.getBounds();
+  const area = screen.getDisplayMatching(b).workArea;
+  const center = b.x + b.width / 2;
+  settings.side = center < area.x + area.width / 2 ? 'left' : 'right';
+  settings.width = clampWidth(b.width);
+  saveSettings();
+  applyBounds();
+}
+
+function onResized(){
+  if(!win || win.isDestroyed() || snapping || settings.collapsed) return;
+  const b = win.getBounds();
+  settings.width = clampWidth(b.width);
+  saveSettings();
+  applyBounds();
+}
+
+function createWindow(){
+  const area = screen.getPrimaryDisplay().workArea;
+  const initial = boundsFor(settings.side, settings.width, settings.collapsed, area);
+  win = new BrowserWindow({
+    x: initial.x,
+    y: initial.y,
+    width: initial.width,
+    height: initial.height,
+    frame: false,
+    title: '待办清单',
+    icon: path.join(__dirname, 'assets', 'icon.png'),
+    backgroundColor: '#f7f8fa',
+    resizable: !settings.collapsed,
+    movable: !settings.collapsed,
+    minimizable: false,
+    maximizable: false,
+    fullscreenable: false,
+    alwaysOnTop: settings.alwaysOnTop,
+    skipTaskbar: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      spellcheck: false
+    }
+  });
+
+  win.setAlwaysOnTop(settings.alwaysOnTop, 'floating');
+  win.loadFile(path.join(__dirname, 'index.html'));
+
+  win.on('moved', onMoved);
+  win.on('resized', onResized);
+  win.on('show', updateTrayMenu);
+  win.on('hide', updateTrayMenu);
+  win.on('close', function(e){
+    if(!isQuitting){
+      e.preventDefault();
+      win.hide();
+    }
+  });
+  win.on('closed', function(){ win = null; });
+
+  if(settings.collapsed){
+    win.setResizable(false);
+    win.setMovable(false);
+  }
+}
+
+function createTray(){
+  const trayIconPath = path.join(__dirname, 'assets', 'tray.png');
+  let image = nativeImage.createFromPath(trayIconPath);
+  if(image.isEmpty()){
+    image = nativeImage.createFromPath(path.join(__dirname, 'assets', 'icon.png'));
+  }
+  tray = new Tray(image);
+  tray.setToolTip('待办清单');
+  tray.on('click', toggleVisible);
+  tray.on('double-click', function(){
+    if(!win || win.isDestroyed()) return;
+    win.show();
+    if(!settings.collapsed) win.focus();
+  });
+  updateTrayMenu();
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if(!gotLock){
+  app.quit();
+}else{
+  app.on('second-instance', function(){
+    if(!win || win.isDestroyed()) return;
+    win.show();
+    if(!settings.collapsed) win.focus();
+  });
+
+  app.whenReady().then(function(){
+    app.setAppUserModelId('com.mrllt.todo.sidebar');
+    Menu.setApplicationMenu(null);
+    loadSettings();
+
+    ipcMain.on('toggle-collapse', function(){ toggleCollapse(); });
+    ipcMain.on('renderer-ready', function(){ sendCollapsedState(); });
+
+    createWindow();
+    createTray();
+
+    if(app.isPackaged){
+      try{
+        app.setLoginItemSettings({ openAtLogin: !!settings.startAtLogin });
+      }catch(e){}
+    }
+
+    screen.on('display-metrics-changed', function(){
+      if(settings.collapsed) applyBounds();
+      else if(!snapping) applyBounds();
+    });
+    screen.on('display-added', function(){ if(!settings.collapsed) applyBounds(); });
+    screen.on('display-removed', function(){ if(!settings.collapsed) applyBounds(); });
+  });
+
+  app.on('activate', function(){
+    if(win && !win.isDestroyed()){
+      win.show();
+      if(!settings.collapsed) win.focus();
+    }
+  });
+
+  app.on('before-quit', function(){
+    isQuitting = true;
+    if(saveTimer) clearTimeout(saveTimer);
+    try{ fs.writeFileSync(settingsPath(), JSON.stringify(settings, null, 2), 'utf8'); }catch(e){}
+  });
+
+  app.on('window-all-closed', function(e){
+    // 窗口关闭后保留托盘常驻；通过托盘菜单「退出」才真正退出
+    if(e && typeof e.preventDefault === 'function') e.preventDefault();
+  });
+}
