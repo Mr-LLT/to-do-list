@@ -1,5 +1,23 @@
 const { ipcRenderer } = require('electron');
 
+// 首次从旧版 file:// 来源升级时，把旧来源的待办与同步配置写入 app:// 来源
+function migrateLegacyData(){
+  try{
+    const data = ipcRenderer.sendSync('get-migration-data');
+    if(!data || typeof data !== 'object') return;
+    Object.keys(data).forEach(function(k){
+      if(typeof data[k] === 'string' && localStorage.getItem(k) === null){
+        localStorage.setItem(k, data[k]);
+      }
+    });
+    ipcRenderer.send('migration-applied');
+  }catch(e){}
+}
+
+if(location.protocol === 'app:'){
+  migrateLegacyData();
+}
+
 function injectDesktopChrome(){
   if(document.getElementById('desktopChromeStyle')) return;
 
