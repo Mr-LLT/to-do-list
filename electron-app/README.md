@@ -41,7 +41,7 @@ npm run dist
 
 生成结果在 `electron-app/dist/` 目录：`待办清单 Setup 1.0.0.exe`
 
-> 若打包时报错 `Cannot create symbolic link ... winCodeSign...darwin...`，是 Windows 当前用户没有创建符号链接的权限。可开启 Windows「开发者模式」或用管理员终端执行，也可以上网搜索 electron-builder winCodeSign 缓存的手动解压方案。安装包已随项目生成在 `dist/` 中，不影响直接使用。
+> 若打包时报错 `Cannot create symbolic link ... winCodeSign\...\darwin\...`，是 Windows 当前用户没有创建符号链接的权限。可开启 Windows「开发者模式」或用管理员终端执行，也可以上网搜索 electron-builder winCodeSign 缓存的手动解压方案。安装包已随项目生成在 `dist/` 中，不影响直接使用。
 
 ## 使用说明
 
