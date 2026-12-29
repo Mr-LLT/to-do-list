@@ -53,6 +53,7 @@
 
 ### 桌面侧边栏版（Electron）
 - 想贴在电脑桌面上用时，`electron-app/` 目录提供 Electron 桌面版：自动贴靠屏幕左/右侧、始终置顶、收起为窄条、托盘常驻、开机自启
+- 自动跟随网页版更新：启动时后台检查线上 `index.html`，发现新版本自动下载刷新，无需重新打包安装；离线时使用本地缓存或内置版本
 - 运行与打包方式见 [`electron-app/README.md`](./electron-app/README.md)
 
 ---
