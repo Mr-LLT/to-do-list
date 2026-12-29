@@ -15,8 +15,7 @@ function injectDesktopChrome(){
     '#desktopEdgeHandle{display:none;position:fixed;inset:0;background:#3b6ef5;color:#fff;font-size:12px;letter-spacing:2px;writing-mode:vertical-rl;text-orientation:upright;align-items:center;justify-content:center;cursor:pointer;user-select:none;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;}',
     'body.collapsed #desktopEdgeHandle{display:flex;}',
     'body.collapsed{background:#3b6ef5 !important;overflow:hidden;}'
-  ].join('
-');
+  ].join('\n');
   document.head.appendChild(style);
 
   const btn = document.createElement('button');
