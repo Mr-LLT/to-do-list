@@ -181,6 +181,7 @@
   footer #syncBtn.err{color:var(--danger);}
   footer button{background:none;border:none;color:var(--muted);font-size:12px;cursor:pointer;padding:4px 0;}
   footer button:hover{color:var(--accent);}
+  footer #clear:hover{color:var(--danger);}
   @media (max-width:520px){
     .add{gap:6px;}
     .add input[type=text]{padding:10px 10px;}
@@ -248,6 +249,7 @@
       <span id="footNote">自动保存在本机浏览器</span>
       <button id="syncBtn" type="button">GitHub 同步：未连接</button>
     </span>
+    <button id="clear" type="button">清空已完成</button>
   </footer>
 </div>
 
@@ -1070,6 +1072,15 @@
   window.addEventListener('offline', function(){
     if(syncState.token) setSyncUi('offline', '网络已断开，恢复后会自动同步。');
   });
+  document.getElementById('clear').onclick = function(){
+    var ids = [];
+    items.forEach(function(it){
+      if(it.done && !it.deleted && !it.removedAt){ softDelete(it); ids.push(it.id); }
+    });
+    if(!ids.length) return;
+    save(); render();
+    showUndo(ids, '已清空 '+ids.length+' 条已完成（可在「已删除」恢复）');
+  };
   document.getElementById('undoBtn').onclick = doUndo;
 
   loadSyncState();
