@@ -1,0 +1,55 @@
+{
+  "name": "todo-sidebar",
+  "version": "1.0.0",
+  "description": "待办清单桌面侧边栏（Electron）",
+  "main": "main.js",
+  "author": "Mr-LLT",
+  "license": "SEE LICENSE IN LICENSE",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Mr-LLT/to-do-list.git"
+  },
+  "scripts": {
+    "prepare:assets": "node scripts/prepare-icons.js && node scripts/prepare-web.js",
+    "postinstall": "node scripts/prepare-icons.js",
+    "prestart": "node scripts/prepare-icons.js && node scripts/prepare-web.js",
+    "start": "electron .",
+    "prepack": "node scripts/prepare-icons.js && node scripts/prepare-web.js",
+    "pack": "electron-builder --dir --publish never",
+    "predist": "node scripts/prepare-icons.js && node scripts/prepare-web.js",
+    "dist": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.mrllt.todo.sidebar",
+    "productName": "待办清单",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "assets/**",
+      "LICENSE",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "assets/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "待办清单"
+    }
+  }
+}
