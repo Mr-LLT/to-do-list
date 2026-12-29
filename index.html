@@ -46,7 +46,15 @@
     background:var(--accent);color:#fff;cursor:pointer;white-space:nowrap;
   }
   .add button:hover{background:#2f5fe0;}
-  .hint{font-size:11px;color:var(--muted);margin:-6px 0 14px;}
+  .quick-dates{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:-6px 0 10px;}
+  .quick-dates .quick-label{font-size:11px;color:var(--muted);}
+  .quick-dates button{
+    border:1px solid var(--line);background:var(--card);color:var(--muted);
+    font-size:11px;padding:3px 10px;border-radius:20px;cursor:pointer;
+  }
+  .quick-dates button:hover{border-color:var(--accent);color:var(--accent);}
+  .quick-dates button.on{border-color:var(--accent);color:var(--accent);background:var(--accent-soft);}
+  .hint{font-size:11px;color:var(--muted);margin:0 0 14px;line-height:1.7;}
 
   .tabs{display:flex;gap:18px;border-bottom:1px solid var(--line);}
   .tabs button{
@@ -91,12 +99,13 @@
   .txt{flex:1;min-width:0;font-size:14px;line-height:1.5;word-break:break-word;cursor:text;}
   li.done .txt{color:var(--done);text-decoration:line-through;}
   .txt input{width:100%;font:inherit;padding:3px 6px;border:1px solid var(--accent);border-radius:4px;outline:none;color:var(--text);}
-  .meta{display:flex;flex:none;gap:6px;align-items:center;}
+  .meta{display:flex;flex:none;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;}
   .tag{font-size:11px;color:var(--accent);background:var(--accent-soft);padding:2px 7px;border-radius:4px;}
   .due{font-size:11px;color:var(--danger);padding:2px 6px;border-radius:4px;border:1px solid #f2c9c9;background:#fff2f2;white-space:nowrap;}
   .due.soon{color:var(--danger);border-color:#f2c9c9;background:#fff2f2;}
   .due.overdue{color:var(--danger);border-color:#f2c9c9;background:#fff2f2;font-weight:600;}
-  .tag,.due{display:inline-flex;align-items:center;gap:3px;}
+  .repeat{font-size:11px;color:#2e9b63;padding:2px 6px;border-radius:4px;border:1px solid #cfe9d9;background:#eef9f2;white-space:nowrap;}
+  .tag,.due,.repeat{display:inline-flex;align-items:center;gap:3px;}
   .time{font-size:11px;color:var(--muted);white-space:nowrap;}
   .chip-x{
     border:none;background:none;padding:0;margin:0;color:inherit;opacity:.55;
@@ -207,7 +216,13 @@
     <input id="new" type="text" placeholder="写点什么，回车添加…" autocomplete="off">
     <button id="addBtn">添加</button>
   </div>
-  <div class="hint">回车保存，双击可编辑，点击 × 删除条目（删除后进入「已删除」，可恢复或彻底删除）。<br>支持 #分组 与 !YYYY-MM-DD 截止日期，例如：#工作 写周报 !2026-12-31</div>
+  <div class="quick-dates" id="quickDates" role="group" aria-label="快捷设置截止日期">
+    <span class="quick-label">截止日</span>
+    <button type="button" data-due="today">今天</button>
+    <button type="button" data-due="tomorrow">明天</button>
+    <button type="button" data-due="none">无日期</button>
+  </div>
+  <div class="hint">回车保存，双击可编辑，点击 × 删除条目（删除后进入「已删除」，可恢复或彻底删除）。<br>支持 #分组、!YYYY-MM-DD 截止日、~每天/每周/每月 重复，例如：#工作 写周报 !2026-12-31 ~每周</div>
   <div id="dataWarn" hidden></div>
 
   <div class="tabs" id="tabs">
@@ -272,6 +287,44 @@
     var d = new Date();
     return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
   }
+  function shiftDays(dateStr, days){
+    var p = String(dateStr||'').split('-');
+    var d = new Date(Number(p[0]), Number(p[1])-1, Number(p[2]));
+    d.setDate(d.getDate() + days);
+    return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  }
+  function shiftMonths(dateStr, months){
+    var p = String(dateStr||'').split('-');
+    var y = Number(p[0]), m = Number(p[1]), day = Number(p[2]);
+    var target = m - 1 + months;
+    var ny = y + Math.floor(target / 12);
+    var nm = ((target % 12) + 12) % 12;
+    var last = new Date(ny, nm + 1, 0).getDate();
+    return ny+'-'+pad(nm+1)+'-'+pad(Math.min(day, last));
+  }
+  function normalizeRepeat(v){
+    v = String(v||'').trim().toLowerCase();
+    if(v === 'daily' || v === '每天' || v === '每日') return 'daily';
+    if(v === 'weekly' || v === '每周' || v === '每星期') return 'weekly';
+    if(v === 'monthly' || v === '每月') return 'monthly';
+    return '';
+  }
+  function repeatLabel(r){
+    return r === 'daily' ? '每天' : r === 'weekly' ? '每周' : r === 'monthly' ? '每月' : '';
+  }
+  function nextRepeatDue(it){
+    var base = it.due || todayStr();
+    var next = it.repeat === 'daily' ? shiftDays(base, 1)
+             : it.repeat === 'weekly' ? shiftDays(base, 7)
+             : it.repeat === 'monthly' ? shiftMonths(base, 1) : base;
+    var today = todayStr();
+    for(var i = 0; i < 500 && next <= today; i++){
+      next = it.repeat === 'daily' ? shiftDays(next, 1)
+           : it.repeat === 'weekly' ? shiftDays(next, 7)
+           : it.repeat === 'monthly' ? shiftMonths(next, 1) : next;
+    }
+    return next;
+  }
   function seed(){ return []; }
   function newId(){
     if(window.crypto && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
@@ -310,6 +363,7 @@
         id:id, text:text, done:!!it.done, star:!!it.star,
         tag:(typeof it.tag === 'string' ? it.tag : ''),
         due:(typeof it.due === 'string' ? it.due : ''),
+        repeat:normalizeRepeat(it.repeat),
         deleted:!!it.deleted,
         deletedAt:(typeof it.deletedAt === 'number' && isFinite(it.deletedAt) ? it.deletedAt : 0),
         createdAt:createdAt,
@@ -720,17 +774,23 @@
   }
   function parseText(raw){
     raw = String(raw||'').trim();
-    var tag = '', due = '';
-    var m = raw.match(/^#([^\s#]+)\s+(.+)$/);
-    if(m){ tag = m[1]; raw = m[2].trim(); }
-    for(var i=0;i<3;i++){
+    var tag = '', due = '', repeat = '';
+    var lead = raw.match(/^#([^\s#]+)\s+(.+)$/);
+    if(lead){ tag = lead[1]; raw = lead[2].trim(); }
+    for(var i=0;i<6;i++){
+      var r = raw.match(/\s*~([^\s~]+)\s*$/);
+      if(r && normalizeRepeat(r[1])){
+        repeat = normalizeRepeat(r[1]);
+        raw = raw.slice(0, r.index).trim();
+        continue;
+      }
       var d = raw.match(/\s*!(\d{4}-\d{2}-\d{2})\s*$/);
       if(d){ due = d[1]; raw = raw.slice(0, d.index).trim(); continue; }
       var t = raw.match(/\s+#([^\s#]+)\s*$/);
       if(t){ if(!tag) tag = t[1]; raw = raw.slice(0, t.index).trim(); continue; }
       break;
     }
-    return { text:raw.trim(), tag:tag, due:due };
+    return { text:raw.trim(), tag:tag, due:due, repeat:repeat };
   }
   function visible(it){
     if(it.deleted || it.removedAt) return false;
@@ -757,6 +817,11 @@
     if(d){
       html += '<span class="due '+d.state+'">'+d.label+(d.diff<0?' · 逾期':'')+
               (clearable ? '<button class="chip-x" data-clear="due" title="移除截止日" aria-label="移除截止日">&times;</button>' : '')+
+              '</span>';
+    }
+    if(it.repeat && clearable){
+      html += '<span class="repeat" title="完成时自动生成下一条">&#8635; '+repeatLabel(it.repeat)+
+              '<button class="chip-x" data-clear="repeat" title="取消重复" aria-label="取消重复">&times;</button>'+
               '</span>';
     }
     var t = dateText(it.createdAt);
@@ -847,7 +912,7 @@
     var picked = p.due;
     var now = Date.now();
     items.unshift({ id:newId(), text:p.text, done:false,
-                    star:false, tag:p.tag, due:picked,
+                    star:false, tag:p.tag, due:picked, repeat:p.repeat,
                     deleted:false, deletedAt:0,
                     createdAt:now, updatedAt:now, removedAt:0 });
     save(); render();
@@ -887,6 +952,53 @@
     it.deletedAt = now + Math.random();
     it.updatedAt = now;
   }
+  function createNextRepeat(src){
+    if(!src || !src.repeat) return null;
+    var due = nextRepeatDue(src);
+    var exists = items.some(function(x){
+      return x !== src && !x.deleted && !x.removedAt && !x.done &&
+             x.text === src.text && x.tag === src.tag &&
+             x.repeat === src.repeat && x.due === due;
+    });
+    if(exists) return null;
+    var now = Date.now();
+    var next = {
+      id:newId(), text:src.text, done:false,
+      star:false, tag:src.tag, due:due, repeat:src.repeat,
+      deleted:false, deletedAt:0,
+      createdAt:now, updatedAt:now, removedAt:0
+    };
+    items.unshift(next);
+    return next;
+  }
+  var quickDatesEl = document.getElementById('quickDates');
+  var newInput = document.getElementById('new');
+  function updateQuickDates(){
+    if(!quickDatesEl) return;
+    var due = parseText(newInput.value).due;
+    var today = todayStr();
+    var tomorrow = shiftDays(today, 1);
+    var active = !due ? 'none' : due === today ? 'today' : due === tomorrow ? 'tomorrow' : '';
+    quickDatesEl.querySelectorAll('button').forEach(function(b){
+      b.classList.toggle('on', b.dataset.due === active);
+    });
+  }
+  function setQuickDue(kind){
+    var raw = newInput.value.replace(/(^|\s)!\d{4}-\d{2}-\d{2}(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    if(kind !== 'none'){
+      var date = kind === 'tomorrow' ? shiftDays(todayStr(), 1) : todayStr();
+      raw = (raw ? raw + ' ' : '') + '!' + date;
+    }
+    newInput.value = raw;
+    updateQuickDates();
+    newInput.focus();
+  }
+  quickDatesEl.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-due]');
+    if(!b) return;
+    setQuickDue(b.dataset.due);
+  });
+  newInput.addEventListener('input', updateQuickDates);
 
   var currentDay = todayStr();
   function paintToday(){
@@ -898,6 +1010,7 @@
     if(d === currentDay) return;
     currentDay = d;
     paintToday();
+    updateQuickDates();
     render();
   }
   function scheduleMidnight(){
@@ -919,7 +1032,10 @@
 
   document.getElementById('addBtn').onclick = function(){
     var ok = add(document.getElementById('new').value);
-    if(ok) document.getElementById('new').value = '';
+    if(ok){
+      document.getElementById('new').value = '';
+      updateQuickDates();
+    }
     document.getElementById('new').focus();
   };
   document.getElementById('new').addEventListener('keydown', function(e){
@@ -960,6 +1076,7 @@
       if(filter==='trash') return;
       if(chip.dataset.clear === 'tag') it.tag = '';
       else if(chip.dataset.clear === 'due') it.due = '';
+      else if(chip.dataset.clear === 'repeat') it.repeat = '';
       touch(it);
       save(); render();
     } else if(e.target.classList.contains('restore')){
@@ -976,7 +1093,16 @@
         showUndo([it.id], '已移到「已删除」· '+clip(it.text));
       }
     } else if(filter!=='trash' && e.target.classList.contains('check')){
-      it.done = !it.done; touch(it); save(); render();
+      if(!it.done && it.repeat){
+        it.done = true; touch(it);
+        var next = createNextRepeat(it);
+        save(); render();
+        if(next){
+          flashFoot('已生成下一条「'+clip(next.text)+'」· 截止 '+next.due);
+        }
+      } else {
+        it.done = !it.done; touch(it); save(); render();
+      }
     } else if(filter!=='trash' && e.target.classList.contains('star')){
       it.star = !it.star; touch(it); save(); render();
     }
@@ -1006,6 +1132,7 @@
           items[idx].text = p.text;
           if(p.tag) items[idx].tag = p.tag;
           if(p.due) items[idx].due = p.due;
+          if(p.repeat) items[idx].repeat = p.repeat;
           touch(items[idx]);
           save();
           finish();
@@ -1087,6 +1214,7 @@
   if(syncState.token) syncUi.state = syncState.dirty ? 'dirty' : 'idle';
   load();
   render();
+  updateQuickDates();
   paintSyncUi();
   setInterval(function(){
     if(!syncState.token || document.hidden || isEditingList()) return;
